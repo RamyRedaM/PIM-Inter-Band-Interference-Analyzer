@@ -2,6 +2,13 @@
   "name": "pim-inter-band-interference-analyzer",
   "private": true,
   "version": "1.1.0",
+  "description": "RF engineering tool for passive intermodulation (PIM), harmonics, PRB impact and uplink desense on multi-band 2G/3G/4G/5G sites.",
+  "license": "GPL-3.0-only",
+  "author": "Ramy Reda",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RamyRedaM/PIM-Inter-Band-Interference-Analyzer.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",

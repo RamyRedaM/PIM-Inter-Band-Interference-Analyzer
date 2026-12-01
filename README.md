@@ -1,8 +1,26 @@
 # PIM & Inter-Band Interference Analyzer
 
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+![Version](https://img.shields.io/badge/version-1.1.0-informational)
+![Tests](https://img.shields.io/badge/tests-32%20passing-brightgreen)
+![Runs offline](https://img.shields.io/badge/runs-offline%20single%20HTML-0aa)
+
 An engineering web workbench for RF planning and optimization engineers to calculate **Passive Intermodulation (PIM)** products, **harmonics (1st through Nth order)**, **PRB-level uplink interference**, and **receiver desensitization** across multi-carrier, multi-technology (GSM, 3G UMTS, 4G LTE, and 5G NR) mobile telecom sites.
 
 > **Engineering Notice:** Frequency overlap and PRB index mappings are mathematically exact based on 3GPP channel and resource grid definitions. PIM power, isolation, and uplink desensitization values are planning estimates based on editable IEC 62037 / 3GPP reference levels and do not replace on-site PIM sweep testing or equipment datasheets.
+
+
+## Contents
+
+- [Quick Start: Download Standalone HTML](#quick-start-download-standalone-html-no-installation-required)
+- [What's New in v1.1](#whats-new-in-v11-engineering-model-audit)
+- [Key Capabilities](#key-capabilities)
+- [User Guide: Screens, Buttons & Controls](#user-guide-screens-buttons--controls)
+- [How to Read & Interpret the Output](#how-to-read--interpret-the-output)
+- [Step-by-Step Engineering Workflow](#step-by-step-engineering-workflow)
+- [Local Development & Verification](#local-development--verification)
+- [Project Structure](#project-structure)
+- [License](#license)
 
 ---
 
@@ -55,226 +73,297 @@ v1.1 changes how power and severity are calculated, so results on existing sites
 
 ---
 
-## Application Snapshots
+## User Guide: Screens, Buttons & Controls
 
-### 1. Site Carrier Configuration & Full-Site RF Spectrum Overview
-Configure multi-technology carriers (by MHz or EARFCN/NR-ARFCN, with synchronized dBm and Watts inputs), RF path groups, optional victims (GNSS, Wi-Fi, TETRA), and inspect every harmonic and PIM order lane across the entire site spectrum.
+This guide walks through every screen in the order you normally use it. All screenshots are from v1.1 with the **Macro 4-Band + n78** preset loaded (L800 B20, L1800 B3, L2100 B1 and L2600 B7 on one shared multiband antenna, plus an n78 64T64R AAU on its own path).
 
-![Site Carrier Configuration and Spectrum Overview](docs/screenshots/01-workbench-carriers-spectrum.png)
-
-### 2. Risk Dashboard, Top Interference Risks & Filterable Hit Table
-Review site-wide KPIs (total products, severity breakdown, worst-case uplink desensitization), plain-language top risks, rule-based mitigations, and filterable hit and PRB impact tables with CSV download and clipboard copy.
-
-![Results Dashboard and Hit Table](docs/screenshots/02-results-dashboard.png)
-
-### 3. Victim Channel Detail View & Numbered PRB IoT Heatmap
-Zoom into any LTE or 5G NR victim channel to inspect exact guard bands, numbered PRB cells color-coded by IoT severity (with hatched partial edge PRBs and PUCCH/PRACH overlays), hitting product bars, and per-PRB UL interference against the thermal noise floor.
-
-![Victim PRB Grid Heatmap and Per-PRB Chart](docs/screenshots/03-victim-prb-heatmap.png)
-
-### 4. Inter-Band Interference Matrix & Carrier Placement Optimizer
-Inspect aggressor-combination vs. victim risk cells in the matrix, or sweep any carrier across its 3GPP operating band to locate PIM-free frequency windows and apply the optimal centre frequency in one click.
-
-![Interference Matrix and Carrier Placement Optimizer](docs/screenshots/04-matrix-optimizer.png)
-
-### 5. Editable Engineering Constants & Standards Calibration
-Tune IEC 62037 2 x 43 dBm reference levels per system type, external PIM level, odd-order drop, power slope factor (`s`), coupling isolations, receiver noise figures, active 3GPP co-location spurious caps, and severity thresholds.
-
-![Engineering Settings and Planning Constants](docs/screenshots/05-settings-calibration.png)
-
-### 6. Built-In 3GPP, ITU-R, IEC, Vendor & Academic References
-Every formula, table, and constant includes clickable `Ref` chips linked to the searchable standards directory, plus support for attaching custom operator/vendor site references that are included in exported PDF reports.
-
-![Standards and References Directory](docs/screenshots/06-references.png)
+Controls marked **New in v1.1** were added by the engineering model audit.
 
 ---
 
-## Complete Button, Control & Feature Reference
+### 1. Top Navigation, Workspace Bar & Analysis Options
 
-### 1. Top Navigation Bar
+![Workbench toolbar, KPI strip and harmonics spectrum](docs/screenshots/01-workbench-toolbar-kpi-spectrum.png)
+
+#### 1.1 Top navigation bar
 
 | Button / Control | Function |
 |---|---|
-| **PIM & Inter-Band Analyzer** (brand title) | Returns directly to the main **Workbench** view. |
-| **Workbench** | Main engineering workspace combining the Executive KPI Strip, Harmonics Power vs. Spectrum Analyzer, Dedicated Victim RX Analyzers, Power Sensitivity Simulator, Radio HW Port Allocation Monitor, Site Carriers Table, Full-Site Spectrum Overview, and Results Dashboard. |
-| **Spectrum** | Focused RF visualization view with the Power vs. Frequency Spectrum Analyzer, Dedicated Victim RX Analyzers, Full-Site Order-Lane Spectrum Overview, Zoomed Victim PRB IoT Heatmap, and optional Power Spectral Density (`dBm/MHz`) view. |
-| **Matrix & Optimizer** | Opens the **Inter-Band Interference Matrix** (aggressor combinations vs. victims) and the **Carrier Placement Optimizer** (band-wide frequency sweep to find clean frequency windows). |
-| **Settings** | Opens the **Engineering Planning Constants** page to calibrate IEC 62037 IM3/harmonic reference levels, power slope `s`, coupling isolations, noise figures, active 3GPP co-location caps, and severity thresholds. |
-| **References** | Opens the searchable 3GPP, ITU-R, IEC, vendor, and academic standards library, plus custom site document citations. |
-| **Export PDF** | Opens the browser print/PDF dialog formatted with a dedicated landscape engineering report containing site details, KPI summary, carrier list, PRB impact table, detailed hits, planning constants, engineering disclaimer, and all cited references. |
+| **PIM & Inter-Band Analyzer** (title) | Returns to the **Workbench** view. |
+| **Workbench** | Main workspace: KPI strip, harmonics spectrum, victim RX analyzers, power sensitivity simulator, port allocation monitor, carrier table, full-site spectrum overview and results dashboard. |
+| **Spectrum** | Focused RF view: harmonics spectrum, victim RX analyzers, full-site order-lane overview, victim PRB heatmap and the optional PSD view. |
+| **Matrix & Optimizer** | Interference matrix (aggressor combinations vs. victims) and the carrier placement optimizer. |
+| **Settings** | Engineering planning constants: PIM reference levels, slopes, isolations, noise figures, 3GPP co-location limit, custom victim defaults and severity thresholds. |
+| **References** | Searchable 3GPP, ITU-R, IEC, vendor and academic library, plus your own site references. |
+| **Export PDF** | Opens the print dialog with a landscape engineering report: site details, KPI summary, carriers, PRB impact, hits, planning constants, disclaimer and cited references. |
 
----
-
-### 2. Workspace Control & Persistence Bar
+#### 1.2 Workspace and persistence bar
 
 | Button / Control | Function |
 |---|---|
-| **Site Name / ID** input | Sets the site title used in saved snapshots, CSV filenames, JSON exports, and PDF report headers. |
-| **Location / Notes** input | Stores site location or sector notes included in JSON and PDF reports. |
-| **Load Preset...** dropdown | Loads one of 5 ready-to-run RF scenarios (*Classic B3 + n78 Co-Site*, *Macro 4-Band + n78*, *Passive DAS Mall*, *B20 Two-Carrier Self-PIM*, *B3 Dual-Carrier Self-PIM*) and resets any temporary power tuning offsets. |
-| **New** | Clears the workspace to a single blank LTE B3 carrier site for building a site from scratch. |
-| **Save** | Saves a snapshot of the current site configuration and settings into browser `localStorage` (up to 25 sites). |
-| **Saved (N)** dropdown | Opens the list of locally saved site snapshots to reload or delete (trash icon). |
-| **JSON** | Downloads the complete site configuration, custom bands, custom victims, custom references, and settings as a `.json` file for backup or team sharing. |
-| **Import** | Loads a previously exported `.json` site configuration file back into the analyzer. |
-| **Light / Dark** toggle | Switches the entire application (including SVG spectrum charts and PRB heatmaps) between calibrated Dark and Light lab themes. |
+| **Site Name / ID** | Title used in saved snapshots, CSV and JSON file names and the PDF header. |
+| **Location / Notes** | Free text stored in JSON and printed in the PDF report. |
+| **Load Preset...** | Loads one of 5 ready scenarios: *Classic B3 + n78 Co-Site*, *Macro 4-Band + n78*, *Passive DAS Mall*, *B20 Two-Carrier Self-PIM*, *B3 Dual-Carrier Self-PIM*. Resets temporary power tuning offsets. |
+| **New** | Clears the workspace to a single blank LTE B3 carrier. |
+| **Save** | Saves a snapshot of the site and settings in browser `localStorage` (up to 25 sites). |
+| **Saved (N)** | Lists saved snapshots to reload or delete. |
+| **JSON** | Downloads the full site (carriers, custom bands, custom victims, references, settings) as `.json`. |
+| **Import** | Loads a previously exported `.json` site. Sites saved by v1.0 load fine; new v1.1 settings take their default values. |
+| **Light / Dark** | Switches the whole app, including charts and heatmaps, between dark and light themes. |
 
----
-
-### 3. Analysis Order & Engine Control Strip
+#### 1.3 Analysis options strip
 
 | Control | Function |
 |---|---|
-| **Max Order (2 to 15)** slider | Sets the highest harmonic and intermodulation order computed (default `7`). Higher orders reveal weak higher-order overlaps at slightly higher compute cost. |
-| **Ref** chip | Clicking any inline `Ref` chip opens a citation popover explaining the exact 3GPP / ITU-R / IEC formula and links directly to the References directory. |
-| **Harmonics** checkbox | Enables or disables single-carrier harmonics (`2*f`, `3*f`, `4*f` ... up to Max Order). |
-| **Even orders** checkbox | Enables or disables even-order intermodulation products (`IM2`, `IM4`, `IM6`, ...). |
-| **3-tone (up to ord N)** checkbox | Enables or disables 3-carrier triple-beat intermodulation products (`f1 +/- f2 +/- f3`, plus order 5 mixes). |
-| **Check full UL/TDD band** checkbox | In addition to checking active configured carrier channels, tests overlaps across the entire 3GPP UL/TDD operating band (useful for protecting other operators or unallocated operator spectrum). |
-| **External PIM** checkbox | Adds an automatic outdoor near-field ("rusty bolt") PIM scenario at `0 dB` coupling using the configured external PIM reference level. |
-| **Near-miss guard (MHz)** input | Flags products landing just outside a victim's edge within this frequency guard window (default `5 MHz`) as `NEAR_MISS`. |
+| **Max Order** slider (2 to 15) | Highest harmonic and intermodulation order computed (default `7`). |
+| **Ref** chip | Opens the formula and standard behind a value; links to the References tab. |
+| **Harmonics** | Single-carrier harmonics `k x f` up to Max Order. |
+| **Even orders** | Even-order intermodulation products (`IM2`, `IM4`, `IM6` ...). Harmonics stay on even when this is off. |
+| **3-tone (up to ord 5)** | Three-carrier difference products (`f1 + f2 - f3`, `2f1 + f2 - 2f3` ...). |
+| **3-tone sums** (New in v1.1) | Adds all-positive three-carrier sums (`f1 + f2 + f3`). Example: 806 + 1842.5 + 2140 = 4788.5 MHz, inside n79. Default on. |
+| **TDD synchronised** (New in v1.1) | Tick when the TDD networks on site are frame-synchronised. Products that include a TDD carrier exist only in its DL slots, when a synchronised TDD victim is not receiving, so those hits become `INFO` and leave the totals. Default off (conservative). |
+| **Check full UL/TDD band** | Also tests the whole 3GPP UL or TDD band, not only your configured channels (useful to protect other operators or unused spectrum). |
+| **External PIM** | Adds an outdoor near-field ("rusty bolt") scenario at 0 dB coupling, using the External PIM reference level from Settings. |
+| **Near-miss guard (MHz)** | Products landing within this distance of a victim edge are flagged `NEAR_MISS` (default `5 MHz`). |
 
----
+#### 1.4 Executive KPI strip
 
-### 4. Executive RF KPI Summary Strip
+1. **Total Transmit Power:** sum of all enabled carriers in `dBm` and `W` (effective and nominal when power tuning is active).
+2. **Active PIM & Harmonics:** number of generated products, split `IM3 | IM5 | IM7+ | Harm`.
+3. **Victim RX Impact Status:** number of receive channels with at least one overlapping product, and the worst `% RX BW` overlap.
+4. **Worst In-Band PIM:** strongest single in-band product level and its noise rise.
 
-Displays 4 real-time executive cards at the top of the Workbench:
-1. **Total Transmit Power:** Sum of all enabled carriers' transmit power in `dBm` and `Watts (W)`. When What-If power tuning sliders are active, shows both Effective power and Nominal power.
-2. **Active PIM & Harmonics:** Total generated spectral products with a live split (`IM3 | IM5 | IM7+ | Harm`).
-3. **Victim RX Impact Status:** Number of jammed uplink receiver channels (`N Jammed RX` in crimson or `0 Hits (Protected)` in emerald) plus the worst victim's exact `% RX BW` overlap and MHz span.
-4. **Worst In-Band PIM:** Strongest in-band interference power (`dBm`) integrated inside any victim channel and the resulting receiver desensitization (`+X.XX dB Noise Rise`).
+#### 1.5 Harmonics power level vs. frequency spectrum
 
----
-
-### 5. Harmonics Power Level vs. Frequency Spectrum (`dBm` vs. `MHz`): Carriers (BW) vs. Harmonics
-
-This primary RF spectrum analyzer plots **Y-axis = Power Level (dBm)** against **X-axis = Frequency Spectrum (MHz)**, comparing **1st-order Carriers with exact channel bandwidth (`1x BW`)** against **2nd, 3rd, 4th ... Nth order Harmonics (`k * BW`)** and hitting IM products.
+Plots power (`dBm`, Y axis) against frequency (`MHz`, X axis): carriers at their real bandwidth, harmonics at `k x f` with `k x BW` width, and hitting IM products.
 
 | Button / Control | Function |
 |---|---|
-| **Carrier Filter** dropdown | Switch between `All Carriers (N)` or isolate a single carrier (`C1`, `C2`, ...) to inspect its clean 1st -> 2nd -> 3rd -> ... -> Nth harmonic roll-off staircase and bandwidth widening. |
-| **Full Span** | Auto-scales the X-axis to display all carriers and all computed harmonics up to the highest order. |
-| **Carriers Band** | Zooms the X-axis specifically to the active carriers' frequency window so each carrier's channel bandwidth (`10 MHz`, `20 MHz`, `100 MHz`) and in-band/adjacent harmonics are wide and legible. |
-| **Linear MHz / Log MHz** | Switches the frequency axis between Linear scale (harmonics appear equally spaced at `f, 2f, 3f, 4f...`) and Logarithmic scale (expands low-band 700-900 MHz details alongside 3.5 GHz and higher harmonics). |
-| **Zoom Victim RX** | Instantly zooms the spectrum plot straight into the worst jammed victim RX passband (`+/- 1.25 * BW`). |
-| **Peak Search** | Snaps **Marker 1** directly onto the strongest offending PIM or harmonic peak and displays its exact frequency, power, and formula in the status bar. |
-| **Zoom In (`+`) / Zoom Out (`-`)** | Halves or doubles the displayed frequency span around the current centre frequency. |
-| **Reset** | Appears whenever zoomed in; restores the automatic Full Span frequency bounds. |
-| **SVG / PNG** | Exports the current spectrum diagram as a crisp vector `.svg` or high-resolution 2x `.png` image. |
-| **Hitting IM: `IM3` / `IM5` / `IM7+`** checkboxes | Independently toggle hitting 3rd-order, 5th-order, and 7th+ order intermodulation masks on top of the Carriers and Harmonics plot. |
-| **BW callouts** checkbox | Toggles channel bandwidth labels (`10M`, `20M`, `100M`) and inner horizontal bandwidth dimension brackets (`|<- BW ->|`) inside resolved spectral masks. |
-| **Roll-off envelope** checkbox | Toggles the dashed cyan roll-off curve connecting each carrier's `1st -> 2nd -> 3rd -> ... -> Nth` peaks to visualize harmonic power decay. |
-| **Victim Rx BW** checkbox | Toggles victim receive channel windows (crimson if jammed, emerald dashed if clean) and their horizontal dashed thermal noise floor lines. |
-| **Click & Drag horizontally on plot** | Drag across any frequency region on the chart to zoom straight into that MHz window. |
-| **Marker 1 Status Bar** | Shows live frequency (`MHz`) and power (`dBm`) under the mouse crosshair (or pinned via **Peak Search**) plus current MHz span. |
-| **Carrier Bandwidth vs. Harmonics Roll-Off Ladder** | Cards below the chart comparing `1st Carrier` through `Nth Harm` with exact `dBm`, `dBc` drop, `k * BW` proportional expansion bar, and frequency edges (`low - high MHz`). Click any carrier tab to switch ladders, or **click any card to zoom the chart directly to that harmonic**. |
+| **Carrier filter** | `All Carriers (N)` or one carrier, to see its clean harmonic staircase. |
+| **Full Span / Carriers Band** | Auto-scale to all products, or zoom to the carriers' own frequency window. |
+| **Linear MHz / Log MHz** | Linear (harmonics equally spaced) or logarithmic frequency axis. |
+| **Zoom Victim RX** | Zooms to the worst affected receive channel. |
+| **Peak Search** | Puts Marker 1 on the strongest offending product and shows its frequency, power and formula. |
+| **Zoom In / Zoom Out / Reset** | Halve or double the span, or return to Full Span. |
+| **SVG / PNG** | Export the chart. |
+| **Hitting IM: IM3 / IM5 / IM7+** | Show or hide hitting IM masks by order. |
+| **BW callouts / Roll-off envelope / Victim Rx BW** | Bandwidth labels, the dashed harmonic decay curve, and victim receive windows with their noise floors. |
+| **Drag on the plot** | Zooms to the dragged frequency range. |
+| **Roll-off ladder cards** | Below the chart: `1st Carrier` to `Nth Harm` with `dBm`, `dBc`, `k x BW` and edges. Click a card to zoom to that harmonic. |
 
 ---
 
-### 6. Dedicated Individual Victim RX Analyzers Grid
+### 2. Dedicated Victim RX Analyzers
 
-Automatically creates one standalone zoomed RF spectrum card for **every jammed uplink receiver channel**:
-- **Header Badge (`HIT XX% RX BW (X.X MHz)`):** Exact percentage and MHz width of the victim's RX channel overlapped by PIM or harmonics.
-- **Crosshair Icon Button (top-right of card):** Jumps straight to the **Spectrum** tab focused on that victim's full numbered PRB IoT heatmap.
-- **Zoomed Overlap Plot:** Displays the emerald dashed **RX Passband**, crimson **Jammed Overlap Slice**, horizontal **Thermal Noise Floor (dBm)**, horizontal **In-Band PIM (dBm)**, and the top offending PIM/harmonic spectral masks.
-- **Quick Mitigation Tuning Slider:** Adjusts the primary contributing aggressor carrier's Tx power delta (`-15` to `+6 dB`) right inside the card so you can watch the in-band PIM drop below the thermal noise floor in real time.
+![Victim RX analyzers](docs/screenshots/02-victim-rx-analyzers.png)
+
+One zoomed card per affected receive channel:
+
+- **Header badge `HIT xx% RX BW (x MHz)`:** share of the receive channel overlapped by products.
+- **Crosshair button:** opens the **Spectrum** tab on that victim's PRB heatmap.
+- **Plot:** RX passband, overlap slice, thermal noise floor, in-band PIM level and the main offending products.
+- **Footer:** RX centre, channel bandwidth, in-band PIM and noise rise for the strongest single product.
+- **Quick Mitigation Tuning slider:** changes the main aggressor's Tx power (`-15` to `+6 dB`) so you can watch the in-band PIM fall below the noise floor.
 
 ---
 
-### 7. Master Carrier Power Sensitivity & PIM Mitigation Simulator
+### 3. Power Sensitivity Simulator & RF Port Allocation
 
-Allows non-destructive "What-If" power back-off testing without overwriting your nominal site configuration:
+![Power sensitivity simulator and RF port allocation](docs/screenshots/03-power-sensitivity-ports.png)
+
+#### 3.1 Master carrier power sensitivity & PIM mitigation simulator
+
+"What-if" power back-off that does not change your saved site until you apply it.
 
 | Button / Control | Function |
 |---|---|
-| **System PIM Rating** dropdown | Quick-sets the IEC 62037 IM3 reference level (`-160 dBc` Excellent Feeder, `-153 dBc` High-Grade, `-150 dBc` Standard Pass, `-140 dBc` Marginal Connector, `-125 dBc` Corroded Joint, `-110 dBc` Severe Rusty Bolt) across site equipment. |
-| **All Carriers Master Power Offset** slider (`-12` to `+6 dB`) | Shifts all enabled carriers simultaneously to simulate uniform Tx power back-off. |
-| **Per-Carrier Delta** sliders (`-15` to `+6 dB`) | Tunes individual carrier power offsets while displaying live effective `dBm` and `Watts (W)`. |
-| **Reset 0 dB** | Appears when any offset is non-zero; immediately returns all offsets to `0.0 dB` (nominal power). |
-| **Apply to Site** | Commits the simulated effective Tx powers permanently into the Site Carriers table and resets offsets to `0 dB`. |
-| **Non-Linear Power Scaling Law** panel | Explains exact dB-for-dB PIM reduction slopes (e.g., `-3 dB` on carrier `a` reduces `2f_a - f_b` by `6 * s dB`) and displays live dominant hit power and desense. |
+| **System PIM Rating** | Sets the IM3 reference level for site equipment: `-160 dBc` excellent feeder, `-153` high-grade, `-150` standard pass, `-140` marginal connector, `-125` corroded joint, `-110` severe rusty bolt. |
+| **All Carriers Master Power Offset** (`-12` to `+6 dB`) | Shifts every enabled carrier together. |
+| **Per-carrier delta sliders** (`-15` to `+6 dB`) | Tunes one carrier at a time, with live effective `dBm` and `W`. |
+| **Reset 0 dB** | Returns all offsets to zero. |
+| **Apply to Site** | Writes the tuned powers into the carrier table. |
+| **Non-Linear Power Scaling Law** | Explains the dB-for-dB PIM slopes (for example `-3 dB` on carrier a lowers `2f_a - f_b` by `6 x s dB`) and shows the dominant hit. |
 
----
-
-### 8. Radio Hardware Architecture & RF Port Allocation Monitor
-
-Maps carriers onto physical RF ports (`Path Group`) and monitors shared-feeder mixing risk:
+#### 3.2 Radio hardware architecture & RF port allocation monitor
 
 | Button / Control | Function |
 |---|---|
-| **Radio HW Architecture** dropdown | Selects a reference radio/antenna topology (*Dual-Band 4T4R B1+B3*, *Tri-Band 6T6R B28+B20+B8*, *8T8R High-Power*, *64T64R mMIMO AAU + Passive*, *Standard 2T2R*, *Single Shared Diplexed Feeder*) and maps carriers automatically. |
-| **Auto-Map HW** | Re-applies the selected hardware module's standard RF port assignment to all current carriers. |
-| **All Port 1 (Shared)** | Places all carriers on `Port 1` to evaluate worst-case single-feeder conducted PIM (`0 dB` coupling isolation). |
-| **Split P1/P2** | Alternates carriers across `Port 1` and `Port 2` to simulate cross-polar branch separation. |
-| **1 Port/CH** | Assigns each carrier to its own dedicated RF port (`Port 1` through `Port 8`) to test full port isolation. |
-| **Cross-Port Isolation** dropdown | Adjusts `Same Antenna, Different Port` isolation (`20`, `25`, `30`, `35`, or `40 dB`) and syncs directly with Settings. |
-| **Port Allocation Cards** | One card per active RF port showing total combined RF power (`W` & `dBm`), **Shared Feeder PIM Risk** (crimson, 2+ carriers sharing 0 dB path) vs. **Dedicated Isolated Port** (emerald, 1 carrier), and each mapped carrier. |
+| **Radio HW Architecture** | Reference topology (Dual-Band 4T4R, Tri-Band 6T6R, 8T8R, 64T64R mMIMO AAU + passive, 2T2R, single diplexed feeder) that maps carriers to ports. |
+| **Auto-Map HW** | Re-applies the selected topology's port mapping. |
+| **All Port 1 (Shared) / Split P1/P2 / 1 Port/CH** | Quick worst-case, cross-polar split or fully isolated port layouts. |
+| **Cross-Port Isolation** | Same-antenna, different-port isolation (20 to 40 dB), synced with Settings. |
+| **Port cards** | Combined power per port and whether it is a shared-feeder PIM risk or a dedicated isolated port. |
+
+The port and path group you set here drive the **generation-point coupling model** (v1.1): carriers on the same path mix at full power, carriers on other paths only reach that path after the isolation between them.
 
 ---
 
-### 9. Site Carriers Table, Path Relations & Optional Victims
+### 4. Site Carriers Table & Advanced Carrier Parameters
+
+![Site carriers table with the advanced parameters drawer open](docs/screenshots/04-carriers-table-advanced.png)
 
 | Button / Control | Function |
 |---|---|
-| **MHz / ARFCN** toggle | Switches the DL frequency column between MHz entry and direct 3GPP `EARFCN` (LTE) / `NR-ARFCN` (5G NR) entry. |
-| **Tx Power Guide** button | Opens reference Tx power guidance at the PIM generation point (Macro RRU, Passive DAS POI, Active DAS RU, mMIMO AAU). |
-| **Add Carrier** button | Appends a new carrier row to the site. |
-| **Add Custom Band** button | Opens a modal to define any non-standard FDD/TDD/SDL/SUL frequency band and add it to the 3GPP band picker. |
-| **On** checkbox | Enables or disables a carrier without deleting it. |
-| **Band (3GPP)** button | Opens the searchable 3G UMTS / 4G LTE / 5G NR band picker with Technology and Duplex filters. Auto-fills valid bandwidths, duplex spacing, and default SCS. |
-| **UL / RX Status** column | Editable uplink centre frequency (for FDD) plus a live inline badge (`RX SAFE` in emerald or `HIT XX% (+X.XdB)` in crimson). |
-| **Tx (dBm)** and **Pwr (W)** columns | Synchronized transmit power inputs: editing `dBm` updates `Watts` (`10^(dBm/10)/1000`) and editing `Watts` updates `dBm` (`10*log10(W*1000)`). Shows effective tuned value (`Eff:`) when What-If sliders are active. |
-| **Agg / Vic** checkboxes | Controls whether a carrier acts as an Aggressor (generates Tx PIM/harmonics), a Victim (checked for RX interference), or both. |
-| **Row Action Icons** | Reorder carrier up/down, duplicate carrier, open **Advanced Carrier Settings** drawer (Victim NF, Custom BW, NRB Override, PRB Start Offset, PRACH Offset, PUCCH Edge PRBs, TDD DL Ratio), or delete carrier. |
-| **RF Path Group Relations Matrix** | Appears when 2+ Path Groups exist; lets you override the exact physical coupling path between any two path groups (`Auto`, `Shared path 0 dB`, `Same ant diff port`, `Side-by-side`, `Vertical sep`, `Diff sector`). |
-| **Optional Victim Bands & Custom Victims** | One-click checkboxes for GNSS L1/L5, Wi-Fi 2.4/5/6E, and TETRA, plus a form to add any custom victim frequency range and noise floor. |
+| **MHz / ARFCN** | Enter DL frequency in MHz or as `EARFCN` (LTE) / `NR-ARFCN` (5G NR). |
+| **Tx Power Guide** | Typical power at the PIM generation point for macro RRU, passive DAS POI, active DAS RU and mMIMO AAU. |
+| **Custom Band** | Define any non-standard FDD / TDD / SDL / SUL band. |
+| **Add Carrier** | Adds a carrier row. |
+| **On** | Enables or disables the carrier without deleting it. |
+| **Band (3GPP)** | Searchable 3G / 4G / 5G band picker with technology and duplex filters; fills valid bandwidths, duplex spacing and default SCS. |
+| **UL / RX Status** | UL centre (auto from duplex spacing, editable) and a live `RX SAFE` or `HIT xx%` badge. |
+| **Tx (dBm) / Pwr (W)** | Linked power inputs. |
+| **System Type** | Indoor passive DAS, indoor active DAS, outdoor passive antenna, outdoor mMIMO AAU, small cell, shared tower (other operator), custom. Sets the default PIM rating and NF. |
+| **Path Group** | Carriers in the same group share a feeder, combiner or antenna port (0 dB). |
+| **Sector** | Used for automatic isolation between path groups (same sector vs. different sector). |
+| **SCS (kHz)** | NR subcarrier spacing (LTE fixed at 15 kHz); sets the PRB grid. |
+| **Agg / Vic** | Whether the carrier transmits products (aggressor), is checked for interference (victim), or both. |
+| **Row icons** | Advanced parameters drawer, move up / down, duplicate, delete. |
+
+**Advanced carrier parameters drawer** (the sliders icon on each row):
+
+| Field | Function |
+|---|---|
+| **Victim NF (dB)** | Receiver noise figure for this carrier's UL / TDD channel. |
+| **Custom BW (MHz)** | UL bandwidth if different from DL. |
+| **NRB Override** | Force the number of PRBs instead of the 3GPP table value. |
+| **PRB Start Offset (MHz)** | Exact grid start from the channel edge, if known (otherwise the grid is centred). |
+| **PRACH Offset (PRB #)** | LTE `prach-FrequencyOffset` or NR `msg1-FrequencyStart`. |
+| **PRACH Width (PRB)** (New in v1.1) | PRACH width in PUSCH PRBs. LTE default 6, NR default 12 (short formats; long formats are 3 to 6 PRBs depending on SCS). |
+| **UL BWP Start (PRB)** (New in v1.1, NR only) | Start of the initial UL bandwidth part. NR `msg1-FrequencyStart` counts from here, so the PRACH flag lands on the right PRBs. |
+| **PUCCH Edge PRBs** | PRBs at each channel edge treated as PUCCH. Now editable for LTE as well as NR (v1.1). |
+| **TDD DL Ratio** (TDD only) | Share of time in DL, used in notes on TDD aggressors. |
+
+If an FDD carrier's derived UL channel falls outside its band's UL range (for example a B66 carrier at 2180 to 2200 MHz, which is DL-only spectrum), v1.1 treats it as DL-only, creates no UL victim, and shows an amber warning on the results dashboard. Type a UL centre manually if your deployment differs.
 
 ---
 
-### 10. Full-Site RF Spectrum Overview (Order-Lane View)
+### 5. Optional & Custom Victim Bands, Path Relations and Full-Site Overview
 
-- **Zoom / Pan Controls:** Mouse wheel zoom, click-and-drag pan, `Linear / Log` toggle, quick `Zoom to Victim` buttons, and `Reset`.
-- **Order-Lane Filters:** Toggle `Harmonics`, `IM2`, `IM3`, `IM4`, `IM5`, `IM7`, `IM9+` lanes and toggle `Show non-hitting products`.
-- **Source-Carrier Trace Lines:** Clicking any product bar draws dashed connector lines back to the exact aggressor carriers that created it and highlights the corresponding row in the Results Dashboard.
-- **SVG / PNG Export:** Downloads the order-lane spectrum chart.
-
----
-
-### 11. Results Dashboard (Risks, Diagnostics, Hits & PRB Tables)
+![Optional and custom victim bands, path relations and full-site overview](docs/screenshots/05-optional-custom-victims.png)
 
 | Button / Control | Function |
 |---|---|
-| **Summary Cards** | Total products, counts by severity (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `NEAR_MISS`), and worst desense victim. |
-| **Top Interference Risks** | Plain-language top 10 highest-desense hits. Clicking any row opens its detailed **Mitigations & RF Diagnostics** drawer. |
-| **Explain results with AI** (optional) | Appears only when `GEMINI_API_KEY` is configured on the server; generates a plain-language RF engineering summary of the top 20 hits. |
-| **Hits & Products / PRB Impact per Victim** tabs | Switches between the per-product hit table and the per-victim merged PRB impact table. |
-| **Export Hits CSV** | Downloads the currently filtered hits table as a `.csv` file. |
-| **Copy CSV** | Copies the filtered hits CSV straight to your clipboard for instant pasting into Excel or Google Sheets. |
-| **Export Per-PRB CSV** | Downloads per-PRB frequency bounds, interference (`dBm/PRB`), thermal noise floor, IoT (`dB`), and contributing product list for every PRB of every LTE/NR victim. |
-| **Search, Filters & Columns** | Filter hits by text, severity, order, victim, product type, hide near-misses, hide external PIM scenarios, sort by any numeric column, or customize visible table columns. |
+| **Optional victim checkboxes** | GNSS L1 / E1, GNSS L5 / E5, Wi-Fi 2.4 / 5 GHz / 6E and TETRA / PMR 380-400. |
+| **NF / Iso inputs** (New in v1.1) | Per-victim receiver noise figure and isolation from the site transmitters. Leave blank (`def`) to use the defaults in Settings (5 dB NF, 40 dB isolation). |
+| **Add custom victim band** | Any range (microwave IF, public safety, telemetry ...) by name, low and high MHz. |
+| **RF Path Group Relations Matrix** | Appears with 2 or more path groups. Overrides the physical relation between two groups: `Auto (by sector)`, `Shared path 0 dB`, `Same ant diff port`, `Side-by-side`, `Vertical sep`, `Diff sector`. |
+
+**Full-Site RF Spectrum Overview** (below): every 3GPP band, carrier, victim channel and product on one zoomable frequency axis, with one lane per order (Harmonics, IM2 to IM9+). Use the lane chips, the `3-tone`, `Even IM` and `Non-hitting (faded)` toggles, `Zoom to victim` buttons, `Linear / Log`, `Reset`, `SVG` and `PNG`. Click a product bar to draw trace lines back to its source carriers and highlight its row in the results table.
 
 ---
 
-### 12. Spectrum Tab: Victim Channel PRB Heatmap & Optional PSD View
+### 6. Results Dashboard: Summary, Totals per Channel & Top Risks
 
-- **Victim Selector Tabs:** Pick any active victim channel to inspect in high resolution.
-- **Numbered PRB IoT Heatmap:** Every PRB (`0` to `NRB-1`) is plotted between the exact 3GPP lower/upper guard bands and color-coded by Interference over Thermal (`IoT dB`). Partial edge PRBs are hatched, and **PUCCH** (band edges) / **PRACH** regions are highlighted. Hover any PRB for exact MHz bounds, `dBm/PRB`, `IoT dB`, and contributing formulas.
-- **Per-PRB UL Interference vs. Thermal Noise Floor Chart:** Bar chart comparing estimated interference (`dBm/PRB`) against the dotted receiver thermal noise floor (`dBm/PRB`) for direct OSS counter correlation.
-- **Show Optional Power Spectral Density (`dBm/MHz`) View:** Checkbox revealing a wideband PSD comparison of aggressor Tx PSDs, generated product PSDs, and victim receiver thermal noise density (`dBm/MHz`).
+![Summary cards, total interference per receive channel and top risks](docs/screenshots/06-results-totals-top-risks.png)
+
+| Element | Function |
+|---|---|
+| **Summary cards** | Products generated, active victim hits (+ near misses), counts by severity, and **Worst UL Desense (all products)**. |
+| **Worst UL Desense (all products)** (New in v1.1) | Desense of the worst receive channel with **all** products in it power-summed, not just the single strongest product. |
+| **Amber warnings** (New in v1.1) | Configuration warnings, for example a carrier in DL-only spectrum. |
+| **Total interference per receive channel** (New in v1.1) | One row per victim: severity, number of products, total in-band power, noise floor, and desense for the conducted path and for the external (near-field) scenario separately. Severity uses the worse of the two, plus the worst PRB. |
+| **Top Interference Risks** | Plain-language top 10 hits, sorted by severity and effective desense. Click a row to open its diagnostics. |
+| **Explain results with AI** (optional) | Shown only when the server has `GEMINI_API_KEY`. Summarises the top 20 hits. |
+
+In the example above, the conducted desense is low on every channel (the n78 AAU is on its own path and the four FDD bands are -150 to -153 dBc rated), while the **external** scenario (a -140 dBc rusty bolt in the near field) drives the CRITICAL rows. That tells you the site risk is in the surroundings, not the RF path.
 
 ---
 
-### 13. Matrix & Optimizer Tab
+### 7. Hit Diagnostics & Mitigations
 
-- **Inter-Band Interference Matrix:** Grid of Aggressor Combinations (rows) vs. Victims (columns) color-coded by worst severity and desense. Clicking any cell jumps back to the Workbench filtered to that exact aggressor-victim pair.
-- **Carrier Placement Optimizer:** Choose any enabled carrier and a frequency step (`0.1`, `0.2`, `0.5`, `1.0`, `2.0 MHz`), then click **Run Frequency Sweep**. The sweep plots worst-case desense and `CRITICAL + HIGH` hit counts across the entire 3GPP band and lists **Clean Frequency Windows** with one-click **Apply** buttons to relocate the carrier immediately.
+![Hit diagnostics panel](docs/screenshots/07-hit-diagnostics.png)
+
+Opens when you click a top risk, a table row or a matrix cell.
+
+| Element | Function |
+|---|---|
+| **Severity and badges** | Power-based severity, plus purple structural-risk badges (New in v1.1). |
+| **Inspect Victim PRBs / Open Optimizer** | Jump to the PRB heatmap or the carrier sweep. |
+| **Recommended Mitigations** | Rule-based actions for this hit (split feeders, low-PIM components, filtering, site audit, re-planning ...). |
+| **Coupling ... Formed in path group** (New in v1.1) | Coupling path and isolation used, and the path group where the product is assumed to form (worst case). |
+| **Desense: channel / inside overlap** (New in v1.1) | Desense averaged over the whole receive channel, and desense inside only the overlapped part. A 5 MHz product in a 100 MHz channel can be harmless on average but heavy on the PRBs it covers. |
+| **P_gen / P_in / Noise Floor** | Product power where it forms, power reaching the victim, and the victim's thermal noise floor. |
+| **3GPP co-location limit** (New in v1.1 behaviour) | Only when the product forms inside one active unit: the most a 3GPP-compliant unit may put into this receiver (limit at the connector minus the actual isolation), and the desense it would cause. |
+| **Notes** | TDD notes, even-order notes, generation-point note, and a warning when isolation is below the 30 dB the 3GPP co-location limit assumes. |
 
 ---
 
-### 14. Settings & References Tabs
+### 8. Hits Table, Filters & Exports
 
-- **Settings Tab:** Edit IEC 62037 IM3 reference levels per system type, External PIM reference, odd-order drop (`dB/step`), even-order offset, power slope factor `s`, 2nd harmonic reference & harmonic order drop, active 3GPP co-location spurious cap (`dBm/100 kHz`), isolation defaults per coupling path, receiver noise figures, and severity desense thresholds. Click **Reset to Standards Defaults** anytime to restore factory values.
-- **References Tab:** Filter built-in 3GPP, ITU-R, IEC, vendor, and academic standards by category or keyword, or add **Custom Site References** (e.g., site PIM test reports, antenna datasheets) that automatically appear in exported PDF reports.
+![Hits table with structural-risk badges](docs/screenshots/08-hits-table-badges.png)
+
+| Button / Control | Function |
+|---|---|
+| **Hits & Products / PRB Impact per Victim** | Per-product hit table, or one row per victim with merged PRB ranges, worst PRB and PUCCH / PRACH flags. |
+| **Export Hits CSV / Copy CSV** | Download or copy the filtered hits. v1.1 adds columns: in-overlap desense, generation path group, structural risks and 3GPP limit P_in. |
+| **Export Per-PRB CSV** | Per-PRB bounds, interference (`dBm/PRB`), noise floor, IoT and contributing products for every LTE / NR victim. |
+| **Search / Severity / Order / Type / Victim filters** | Narrow the table. |
+| **Hide near-misses / Hide external PIM** | Hide near misses, or hide the near-field scenario rows to see only conducted paths. |
+| **Columns** | Choose visible columns. |
+| **Severity cell** | Severity plus purple badges (New in v1.1): **Shared path, low order** (order 5 or lower formed in the victim's own path) and **Low-order harmonic** (2nd or 3rd harmonic in the receiver). Badges flag structural risk; they no longer force CRITICAL or MEDIUM. |
+| **Desense cell** | Channel desense, with `in-overlap` desense underneath when it is higher (New in v1.1), and the 3GPP limit case where it applies. |
+
+---
+
+### 9. Spectrum Tab: Victim Channel PRB Heatmap
+
+![Victim channel PRB grid and per-PRB interference chart](docs/screenshots/09-victim-prb-heatmap.png)
+
+| Element | Function |
+|---|---|
+| **Victim tabs** | Pick the receive channel to inspect; the number is how many products hit it. |
+| **Summary line** | Channel, NRB and SCS, affected PRB range, worst IoT, and PUCCH / PRACH flags. TDD victims note that impact applies to UL slots only. |
+| **PRB grid** | Every PRB between the guard bands, coloured by IoT (`clean`, `0.1-1`, `1-3`, `3-6`, `6+ dB`). Hatched PRBs are partially covered. Hover for MHz bounds, `dBm/PRB`, IoT and contributing products. |
+| **PUCCH / PRACH overlay** | Marks the PUCCH edge PRBs and the PRACH PRBs (using PRACH width and UL BWP start in v1.1). |
+| **Hitting IM bars** | Each product over the PRBs it covers. |
+| **Estimated UL interference per PRB** | Interference per PRB against the dotted thermal noise floor, for comparison with OSS per-PRB interference counters. In v1.1 the axis fits the data, so the chart stays readable even when interference is far below thermal, and clean PRBs show no bar. |
+| **SVG / PNG** | Export the PRB view. |
+| **Show optional PSD view** | Aggressor PSD, product PSD at the victim and receiver noise density in `dBm/MHz`. |
+
+---
+
+### 10. Matrix & Optimizer Tab
+
+#### 10.1 Inter-band interference matrix
+
+![Interference matrix](docs/screenshots/10-interference-matrix.png)
+
+Rows are aggressor combinations, columns are victims. Each cell shows the worst severity, the number of hits and the worst desense. Click a cell to filter the Workbench results to that pair.
+
+#### 10.2 Carrier placement optimizer
+
+![Carrier placement optimizer](docs/screenshots/11-carrier-optimizer.png)
+
+| Control | Function |
+|---|---|
+| **Carrier selector** | The carrier to move. |
+| **Step** | Sweep step (`0.1` to `2.0 MHz`). In v1.1 the step and every tested centre snap to the channel raster: 200 kHz GSM / UMTS, 100 kHz LTE and NR below 3 GHz, 15 kHz NR 3 to 24.25 GHz, 60 kHz FR2. |
+| **Run Frequency Sweep** | Re-runs the analysis at each centre across the band. A manually entered UL centre keeps its DL-UL offset during the sweep (v1.1). |
+| **Chart** | Worst desense (all products, left axis) and CRITICAL + HIGH hit count (right axis) against centre frequency. |
+| **Clean Frequency Windows** | Ranges with zero CRITICAL / HIGH hits, the best centre in each, and **Apply** to move the carrier there. |
+
+---
+
+### 11. Settings: Engineering Planning Constants
+
+![Settings](docs/screenshots/12-settings-calibration.png)
+
+| Group | Fields |
+|---|---|
+| **PIM power model** | IM3 reference (dBc at 2 x 43 dBm) per system type, External / rusty bolt PIM reference, odd-order step drop, even-order offset, power slope factor `s`, 2nd harmonic reference. |
+| **3GPP co-location** | Active co-location limit (`dBm/100 kHz`) and, new in v1.1, **Coupling assumed by co-location limit** (default 30 dB; used for the low-isolation warning). |
+| **Custom victim defaults** (New in v1.1) | Default NF (5 dB) and isolation (40 dB) for optional and custom victim bands without their own values. |
+| **Coupling path isolation** | Shared path, same antenna different port, same sector separate antenna, vertical separation, different sector, other operator. |
+| **Noise figure & severity** | Default receiver NF per system type, and the CRITICAL / HIGH / MEDIUM desense thresholds. |
+| **Reset to 3GPP / IEC Defaults** | Restores all constants. |
+
+---
+
+### 12. References
+
+![References](docs/screenshots/13-references.png)
+
+Filter the built-in 3GPP, ITU-R, IEC, vendor and academic references by category or keyword, open links, and add **Custom Site References** (PIM test reports, antenna datasheets, vendor documents). Every `Ref` chip in the app links here, and the PDF report lists the references used in the analysis.
 
 ---
 
@@ -334,18 +423,20 @@ The **Worst UL Desense (all products)** card and the **Total interference per re
 ## Step-by-Step Engineering Workflow
 
 1. **Select a Preset or Configure Site Carriers:** Pick a preset from **Load Preset...** or enter your carriers (Band, MHz/ARFCN, Bandwidth, Tx Power in dBm or Watts, System Type, and Path Group).
-2. **Verify RF Port Architecture:** Check the **Radio HW Architecture & RF Port Allocation Monitor** to confirm which carriers share physical feeders (`0 dB` mixing) vs. isolated ports, and set your site's cross-port isolation.
-3. **Check the Executive KPIs & Power vs. Spectrum Diagram:** Review the 4 KPI cards, then inspect **Carriers (BW) vs. Harmonics** and hitting **IM3/IM5/IM7+** masks on the `dBm` vs. `MHz` plot. Use **Carriers Band**, **Zoom Victim RX**, **Peak Search**, or drag-to-zoom to examine tight overlaps.
-4. **Inspect Every Jammed Victim Channel:** Review the **Dedicated Individual Victim RX Analyzers** to see exact `% RX BW` overlap and noise rise per victim. Use the inline mitigation slider (or the **Master Power Sensitivity Simulator**) to test how `3 dB` or `6 dB` power back-off or a better feeder PIM rating (`-150` vs. `-160 dBc`) restores uplink sensitivity.
-5. **Correlate PRB & Control-Channel Impact:** Switch to the **Spectrum** tab to inspect exact affected PRBs, PUCCH/PRACH flags, and per-PRB IoT against thermal noise.
-6. **Optimize & Export:** Use **Matrix & Optimizer** to sweep carriers for PIM-free frequency windows and apply clean frequencies in one click. Export **Hits CSV**, **Copy CSV**, **Per-PRB CSV**, **SVG/PNG** charts, or click **Export PDF** for a complete engineering sign-off report.
+2. **Verify RF Port Architecture:** Check the **Radio HW Architecture & RF Port Allocation Monitor** to confirm which carriers share physical feeders (`0 dB` mixing) vs. isolated ports, and set your site's cross-port isolation. Use the **RF Path Group Relations Matrix** for any relation the sector rule gets wrong.
+3. **Set the Site Options:** Tick **TDD synchronised** if your TDD layers are frame-synchronised, keep **3-tone sums** on when n77 / n79 are on site, and enter PRACH width / UL BWP start and custom victim NF / isolation where you know them.
+4. **Check the Executive KPIs & Power vs. Spectrum Diagram:** Review the 4 KPI cards, then inspect **Carriers (BW) vs. Harmonics** and hitting **IM3/IM5/IM7+** masks on the `dBm` vs. `MHz` plot. Use **Carriers Band**, **Zoom Victim RX**, **Peak Search**, or drag-to-zoom to examine tight overlaps.
+5. **Inspect Every Jammed Victim Channel:** Review the **Dedicated Individual Victim RX Analyzers** to see exact `% RX BW` overlap and noise rise per victim. Use the inline mitigation slider (or the **Master Power Sensitivity Simulator**) to test how `3 dB` or `6 dB` power back-off or a better feeder PIM rating (`-150` vs. `-160 dBc`) restores uplink sensitivity.
+6. **Read the Totals per Receive Channel:** In the Results Dashboard, compare conducted vs. external desense per victim to decide whether to fix the RF path or audit the surroundings. Use the purple badges to prioritise PIM testing of shared paths.
+7. **Correlate PRB & Control-Channel Impact:** Switch to the **Spectrum** tab to inspect exact affected PRBs, PUCCH/PRACH flags, and per-PRB IoT against thermal noise.
+8. **Optimize & Export:** Use **Matrix & Optimizer** to sweep carriers for PIM-free frequency windows and apply clean frequencies in one click. Export **Hits CSV**, **Copy CSV**, **Per-PRB CSV**, **SVG/PNG** charts, or click **Export PDF** for a complete engineering sign-off report.
 
 ---
 
 ## Local Development & Verification
 
 ### Prerequisites
-- Node.js 20+ and npm
+- Node.js 20.11+ with npm, or Bun (`npm install` and `bun install` both work)
 
 ### Install & Run
 ```bash
@@ -355,13 +446,15 @@ npm run dev
 The app runs at `http://localhost:3000`.
 
 ### Optional AI Engineering Explanation
-If `GEMINI_API_KEY` is configured in `.env` (server-side only), an optional **"Explain results with AI"** button appears on the Top Interference Risks panel to summarize the top 20 hits in plain engineering language. The application works 100% client-side and fully without an API key.
+If `GEMINI_API_KEY` is configured in `.env` (server-side only), an optional **"Explain results with AI"** button appears on the Top Interference Risks panel to summarize the top 20 hits in plain engineering language. Set `GEMINI_MODEL` in `.env` to choose the Gemini model (see `.env.example`). The application works 100% client-side and fully without an API key.
 
-### Run Engine Validation Tests (T1 - T14 + ARFCN)
+### Run Engine Validation Tests (32 tests)
 ```bash
 npm test
 ```
-Runs the Vitest suite (`src/engine/__tests__/pimEngine.test.ts`) verifying harmonic/IM2/IM3 frequency accuracy, reverse-duplex UL calculations, IEC 62037 power scaling, thermal noise floor, receiver desense, exact LTE/NR PRB boundary mapping, and 3GPP EARFCN/NR-ARFCN conversions.
+Runs two Vitest suites:
+- `src/engine/__tests__/pimEngine.test.ts` (15 tests, T1 - T14 + ARFCN): harmonic / IM2 / IM3 frequency accuracy, reverse-duplex UL, IEC 62037 power scaling, thermal noise floor, desense, exact LTE / NR PRB mapping and EARFCN / NR-ARFCN conversions.
+- `src/engine/__tests__/auditFixes.test.ts` (17 tests): v1.1 generation-point coupling, power-only severity and badges, per-victim power sum, 3GPP co-location limit, TDD synchronisation, in-overlap desense, 3-tone sums, NR PRACH / BWP, custom victim NF / isolation, optimizer raster snapping, DL-only carrier warning and editable LTE PUCCH edge.
 
 ### Production Build, Standalone HTML & Type Check
 ```bash
@@ -383,7 +476,8 @@ npm run build:html
 ├── PIM_InterBand_Analyzer.html          # Self-contained offline single-file HTML build for direct download
 ├── scripts/build-standalone.mjs         # Bundles compiled CSS & JS into PIM_InterBand_Analyzer.html
 ├── server.ts                            # Express + Vite server & optional /api/ai/explain route
-├── docs/screenshots/                    # README application snapshots
+├── LICENSE                              # GNU General Public License v3.0
+├── docs/screenshots/                    # User guide screenshots (v1.1)
 ├── src/
 │   ├── data/
 │   │   ├── bands.ts                     # 3G UMTS, 4G LTE & 5G NR FDD/TDD/SDL/SUL band catalog
@@ -395,7 +489,9 @@ npm run build:html
 │   │   ├── arfcn.ts                     # EARFCN & NR-ARFCN frequency conversions
 │   │   ├── pimEngine.ts                 # Pure RF PIM, harmonic, PRB & optimizer calculation engine
 │   │   ├── pimWorker.ts                 # Web Worker wrapper for non-blocking site analysis
-│   │   └── __tests__/pimEngine.test.ts  # Validation test suite (T1 - T14)
+│   │   └── __tests__/
+│   │       ├── pimEngine.test.ts        # Validation suite (T1 - T14 + ARFCN)
+│   │       └── auditFixes.test.ts       # v1.1 engineering model audit tests
 │   ├── components/
 │   │   ├── KpiSummaryStrip.tsx          # 4-card executive RF KPI strip (dBm/W, products, hits, desense)
 │   │   ├── HarmonicsPowerChart.tsx      # Power (dBm) vs Spectrum (MHz) Carriers (BW) vs Harmonics & IM analyzer
@@ -416,3 +512,15 @@ npm run build:html
 │   │   └── SeverityLabel.tsx            # Accessible text + glyph severity indicator
 │   └── utils/exportUtils.ts             # CSV, Copy CSV, per-PRB CSV, JSON, SVG & PNG export helpers
 ```
+
+---
+
+## License
+
+Copyright (C) 2026 Ramy Reda
+
+This program is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License version 3** as published by the Free Software Foundation. See the [`LICENSE`](LICENSE) file for the full text.
+
+This program is distributed in the hope that it will be useful, but **without any warranty**; without even the implied warranty of merchantability or fitness for a particular purpose. Results are planning estimates and do not replace on-site PIM testing (IEC 62037), vendor specifications or regulatory compliance checks.
+
+In short, GPL-3.0 lets anyone use, study, modify and share this tool, including commercially, as long as any distributed modified version is also released under GPL-3.0 with its source code.
