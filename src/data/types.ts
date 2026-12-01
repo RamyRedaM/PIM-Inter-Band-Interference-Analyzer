@@ -53,6 +53,8 @@ export type PathRelationType =
 
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'NEAR_MISS' | 'INFO';
 
+export type StructuralRisk = 'SHARED_PATH_LOW_ORDER' | 'LOW_ORDER_HARMONIC';
+
 export interface Carrier {
   id: string;             // 'C1'
   label: string;          // 'L1800 C1'
@@ -75,6 +77,8 @@ export interface Carrier {
   nrbOverride?: number;
   prbStartOffsetMHz?: number;
   prachFrequencyOffset?: number; // optional LTE prach-FrequencyOffset or NR msg1-FrequencyStart (PRB index)
+  prachPrbCount?: number;        // PRACH width in PUSCH PRBs (LTE 6; NR default 12, depends on format / SCS)
+  bwpStartPrb?: number;          // NR only: initial UL BWP start (CRB index on the carrier grid); msg1-FrequencyStart is relative to it
   pucchEdgePrbs?: number;        // NR configurable edge PRBs (default 4)
   gsmChannels?: number[];        // optional GSM ARFCN channel list
 }
@@ -85,6 +89,8 @@ export interface CustomVictim {
   low: number;
   high: number;
   noiseFloorDbm?: number;
+  nfDb?: number;          // victim receiver NF (default settings.customVictimNfDb)
+  isolationDb?: number;   // isolation from site transmitters (default settings.customVictimIsolationDb)
   enabled: boolean;
   isBuiltIn?: boolean;
 }
@@ -132,12 +138,16 @@ export interface Hit {
   couplingPath: CouplingPath;
   isolationDb: number;
   pimAtGenDbm: number;
-  pimAtGenCompliantDbm?: number; // 3GPP co-location cap for active equipment
+  pimAtGenCompliantDbm?: number; // 3GPP co-location limit at the active unit's antenna connector, scaled to the overlap BW
   pimInVictimDbm: number;
-  pimInVictimCompliantDbm?: number;
+  pimInVictimCompliantDbm?: number; // highest level a 3GPP-compliant active unit may put into the victim (limit - isolation)
   noiseFloorDbm: number;
-  desenseDb: number;
+  desenseDb: number;               // desense averaged over the whole victim channel
+  peakDesenseDb: number;           // desense inside the overlapped part only (equals PRB IoT for fully covered PRBs)
   desenseCompliantDb?: number;
+  generationGroup?: string;        // path group where the product is assumed to form (worst case)
+  structuralRisks: StructuralRisk[]; // badges independent of power (shared path low order, low-order harmonic)
+  isTddSyncSuppressed?: boolean;   // TDD aggressor into synchronised TDD victim: not active in victim UL slots
   prb?: HitPrbSummary;
   severity: Severity;
   isExternalScenario?: boolean;
@@ -188,6 +198,11 @@ export interface AnalysisSettings {
   nearMissGuardMHz: number;         // default 5
   checkFullBand: boolean;           // default false
   includeExternalPimScenario: boolean; // default true for outdoor antennas/AAU
+  includeThreeToneSum: boolean;     // include all-positive 3-tone sums (f1+f2+f3), default true
+  tddSynchronized: boolean;         // TDD networks on site frame-synchronised (default false = conservative)
+  customVictimNfDb: number;         // default NF for custom / optional victims (default 5)
+  customVictimIsolationDb: number;  // default isolation to custom / optional victims (default 40)
+  colocAssumedCouplingDb: number;   // coupling loss assumed by the 3GPP co-location limit (default 30)
 
   // Editable PIM power planning constants (Section 5.5)
   im3RefDbcBySystem: Record<SystemType, number>;
@@ -237,6 +252,7 @@ export interface VictimWindow {
   duplex?: Duplex;
   isFullBand?: boolean;
   isCustom?: boolean;
+  isolationDb?: number; // custom victims: isolation from site transmitters
   carrier?: Carrier;
 }
 
@@ -249,7 +265,20 @@ export interface AnalysisSummary {
   worstDesenseDb: number;
   worstDesenseVictim: string;
   worstHitId: string | null;
+  worstSingleHitDesenseDb: number;
   computeTimeMs: number;
+}
+
+export interface VictimAggregate {
+  victimId: string;
+  victimName: string;
+  hitCount: number;
+  totalInterferenceDbm: number;  // power sum of all conducted products in the channel
+  aggregateDesenseDb: number;    // desense from the power sum
+  externalAggregateDesenseDb: number; // same for the external / near-field scenario
+  worstDesenseDb: number;        // max of the two
+  noiseFloorDbm: number;
+  severity: Severity;
 }
 
 export interface AnalysisResult {
@@ -265,6 +294,8 @@ export interface AnalysisResult {
     desenseDb: number;
   }[];
   usedReferenceIds: string[];
+  victimAggregates: VictimAggregate[];
+  warnings: string[];
 }
 
 export interface CustomReference {

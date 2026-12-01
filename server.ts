@@ -8,6 +8,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = 3000;
+// Gemini model used by the optional AI explanation. Override with GEMINI_MODEL in .env.
+const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen';
 const app = express();
 
 app.use(express.json({ limit: '1mb' }));
@@ -52,7 +54,7 @@ app.post('/api/ai/explain', async (req, res) => {
     };
 
     const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
+      model: GEMINI_MODEL,
       contents: `Analyze this RF site PIM and harmonic interference report JSON and provide a structured engineering explanation:\n\n${JSON.stringify(payload, null, 2)}`,
       config: {
         systemInstruction:

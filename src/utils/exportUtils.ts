@@ -48,6 +48,10 @@ export function buildHitsCsvString(hits: Hit[]): string {
     'P_in (dBm)',
     'Noise Floor (dBm)',
     'Desense (dB)',
+    'In-Overlap Desense (dB)',
+    'Generation Path Group',
+    'Structural Risks',
+    '3GPP Limit P_in (dBm)',
     'External Scenario',
     'Notes',
   ];
@@ -82,6 +86,10 @@ export function buildHitsCsvString(hits: Hit[]): string {
     Number.isFinite(h.pimInVictimDbm) ? h.pimInVictimDbm.toFixed(2) : '-Inf',
     h.noiseFloorDbm.toFixed(2),
     h.desenseDb.toFixed(3),
+    h.peakDesenseDb.toFixed(3),
+    h.generationGroup ?? '',
+    (h.structuralRisks ?? []).join(';'),
+    h.pimInVictimCompliantDbm !== undefined ? h.pimInVictimCompliantDbm.toFixed(2) : '',
     h.isExternalScenario ? 'Yes' : 'No',
     h.notes.join(' | '),
   ]);

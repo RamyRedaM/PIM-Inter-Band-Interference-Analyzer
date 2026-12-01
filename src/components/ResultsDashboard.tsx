@@ -19,6 +19,35 @@ import {
   Severity,
 } from '../data/types';
 import { formatCouplingLabel } from '../engine/pimEngine';
+import { StructuralRisk } from '../data/types';
+
+const STRUCTURAL_LABEL: Record<StructuralRisk, { text: string; title: string }> = {
+  SHARED_PATH_LOW_ORDER: {
+    text: 'Shared path, low order',
+    title: 'Order 5 or lower product formed in the victim\'s own RF path. Power estimate may be low, but a single degraded connector can raise it sharply: PIM test this path.',
+  },
+  LOW_ORDER_HARMONIC: {
+    text: 'Low-order harmonic',
+    title: '2nd or 3rd harmonic lands in this receiver. Verify aggressor filtering and spurious compliance.',
+  },
+};
+
+function StructuralBadges({ risks }: { risks: StructuralRisk[] }) {
+  if (!risks || risks.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1 mt-1">
+      {risks.map((r) => (
+        <span
+          key={r}
+          title={STRUCTURAL_LABEL[r].title}
+          className="text-[9px] font-medium px-1.5 py-0.5 rounded border border-violet-400/60 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/40 whitespace-nowrap"
+        >
+          {STRUCTURAL_LABEL[r].text}
+        </span>
+      ))}
+    </div>
+  );
+}
 import { copyHitsCsvToClipboard, exportHitsToCsv, exportPerPrbToCsv } from '../utils/exportUtils';
 import { RefChip } from './RefChip';
 import { SeverityLabel } from './SeverityLabel';
@@ -287,7 +316,12 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
         </div>
 
         <div className="bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800 rounded-lg p-3.5">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Worst UL Desense</div>
+          <div
+            className="text-[11px] text-slate-500 dark:text-slate-400"
+            title="Power sum of all products in the worst receive channel"
+          >
+            Worst UL Desense (all products)
+          </div>
           <div className="mt-1 flex items-baseline gap-1">
             <span className="text-2xl font-mono font-semibold tabular-nums text-cyan-700 dark:text-cyan-400">
               {result.summary.worstDesenseDb.toFixed(2)}
@@ -299,6 +333,60 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Analysis warnings */}
+      {result.warnings && result.warnings.length > 0 && (
+        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300/70 dark:border-amber-700/60 rounded-lg p-3 text-[11px] text-amber-800 dark:text-amber-200 space-y-1">
+          {result.warnings.map((w, i) => (
+            <div key={i}>⚠ {w}</div>
+          ))}
+        </div>
+      )}
+
+      {/* Per-victim totals (all products in one receive channel add up) */}
+      {result.victimAggregates && result.victimAggregates.length > 0 && (
+        <div className="bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800 rounded-lg p-4">
+          <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 mb-2">
+            Total interference per receive channel
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[11px]">
+              <thead>
+                <tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <th className="py-1.5 pr-2">Victim</th>
+                  <th className="py-1.5 px-2">Severity</th>
+                  <th className="py-1.5 px-2 text-right">Products</th>
+                  <th className="py-1.5 px-2 text-right">Total P_in (dBm)</th>
+                  <th className="py-1.5 px-2 text-right">Noise floor (dBm)</th>
+                  <th className="py-1.5 px-2 text-right">Desense, conducted (dB)</th>
+                  <th className="py-1.5 pl-2 text-right">Desense, external (dB)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.victimAggregates.map((va) => (
+                  <tr key={va.victimId} className="border-b border-slate-100 dark:border-slate-800/60">
+                    <td className="py-1.5 pr-2 text-slate-700 dark:text-slate-200">{va.victimName}</td>
+                    <td className="py-1.5 px-2">
+                      <SeverityLabel severity={va.severity} />
+                    </td>
+                    <td className="py-1.5 px-2 text-right font-mono tabular-nums">{va.hitCount}</td>
+                    <td className="py-1.5 px-2 text-right font-mono tabular-nums">
+                      {Number.isFinite(va.totalInterferenceDbm) ? va.totalInterferenceDbm.toFixed(1) : '-Inf'}
+                    </td>
+                    <td className="py-1.5 px-2 text-right font-mono tabular-nums">{va.noiseFloorDbm.toFixed(1)}</td>
+                    <td className="py-1.5 px-2 text-right font-mono tabular-nums font-semibold">
+                      {va.aggregateDesenseDb.toFixed(2)}
+                    </td>
+                    <td className="py-1.5 pl-2 text-right font-mono tabular-nums">
+                      {va.externalAggregateDesenseDb.toFixed(2)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Top 10 Risks + Optional AI Explanation */}
       <div className="bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
@@ -395,6 +483,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
             <div className="flex items-center gap-3 flex-wrap">
               <SeverityLabel severity={selectedHit.severity} />
+              <StructuralBadges risks={selectedHit.structuralRisks} />
               <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
                 {selectedHit.id}: {selectedHit.product.formula} -&gt; {selectedHit.victimName}
               </span>
@@ -436,6 +525,11 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
               <div className="font-mono text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
                 <div>
                   Coupling: {formatCouplingLabel(selectedHit.couplingPath)} ({selectedHit.isolationDb} dB isolation)
+                  {selectedHit.generationGroup ? ` | Formed in path group: ${selectedHit.generationGroup}` : ''}
+                </div>
+                <div>
+                  Desense: channel {selectedHit.desenseDb.toFixed(2)} dB | inside overlap{' '}
+                  {selectedHit.peakDesenseDb.toFixed(2)} dB
                 </div>
                 <div>
                   P_gen: {selectedHit.pimAtGenDbm.toFixed(2)} dBm | P_in:{' '}
@@ -446,7 +540,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                 </div>
                 {selectedHit.desenseCompliantDb !== undefined && (
                   <div className="text-cyan-700 dark:text-cyan-400">
-                    3GPP Co-location Compliant Cap Case: P_in{' '}
+                    3GPP co-location limit (worst a compliant unit may emit): P_in{' '}
                     {selectedHit.pimInVictimCompliantDbm?.toFixed(2)} dBm, Desense{' '}
                     {selectedHit.desenseCompliantDb.toFixed(2)} dB
                   </div>
@@ -715,6 +809,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                       </td>
                       <td className="py-2 px-2 whitespace-nowrap">
                         <SeverityLabel severity={h.severity} />
+                        <StructuralBadges risks={h.structuralRisks} />
                       </td>
                       <td className="py-2 px-2 font-mono whitespace-nowrap">
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
@@ -796,7 +891,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                           </div>
                           {h.desenseCompliantDb !== undefined && (
                             <div className="text-[10px] text-cyan-600 dark:text-cyan-400">
-                              cap: {h.pimInVictimCompliantDbm?.toFixed(1)} dBm
+                              3GPP limit: {h.pimInVictimCompliantDbm?.toFixed(1)} dBm
                             </div>
                           )}
                         </td>
@@ -813,9 +908,17 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                         >
                           {h.desenseDb.toFixed(2)} dB
                         </span>
+                        {h.peakDesenseDb - h.desenseDb > 0.05 && (
+                          <div
+                            className="text-[10px] font-normal text-slate-500 dark:text-slate-400"
+                            title="Desense inside the overlapped part of the channel"
+                          >
+                            in-overlap {h.peakDesenseDb.toFixed(2)} dB
+                          </div>
+                        )}
                         {h.desenseCompliantDb !== undefined && (
                           <div className="text-[10px] font-normal text-cyan-600 dark:text-cyan-400">
-                            cap {h.desenseCompliantDb.toFixed(2)} dB
+                            3GPP limit {h.desenseCompliantDb.toFixed(2)} dB
                           </div>
                         )}
                       </td>

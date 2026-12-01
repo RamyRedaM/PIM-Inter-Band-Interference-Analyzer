@@ -11,7 +11,7 @@ An engineering web workbench for RF planning and optimization engineers to calcu
 You can run the complete **PIM & Inter-Band Interference Analyzer** directly from a single self-contained HTML file with **no Node.js, no server, and no internet connection required**:
 
 - **File in this repository:** [`PIM_InterBand_Analyzer.html`](PIM_InterBand_Analyzer.html)
-- **Direct Download Link (Raw):** [Download `PIM_InterBand_Analyzer.html`](https://raw.githubusercontent.com/RamyRedaM/PIM-Calculator---Mobile-Telecom-Multi-Band---Multi-Techno/main/PIM_InterBand_Analyzer.html)
+- **Direct Download Link (Raw):** [Download `PIM_InterBand_Analyzer.html`](https://raw.githubusercontent.com/RamyRedaM/PIM-Inter-Band-Interference-Analyzer/main/PIM_InterBand_Analyzer.html)
 
 ### How to Download & Run from GitHub
 1. Click [`PIM_InterBand_Analyzer.html`](PIM_InterBand_Analyzer.html) in the repository file list (or right-click the **Direct Download Link** above and choose **Save Link As...**).
@@ -23,6 +23,21 @@ You can run the complete **PIM & Inter-Band Interference Analyzer** directly fro
 
 ---
 
+## What's New in v1.1 (Engineering Model Audit)
+
+v1.1 changes how power and severity are calculated, so results on existing sites will change. Frequency and PRB maths are unchanged.
+
+1. **Generation-point coupling model:** a product forms in one RF path. Carriers native to that path contribute full power; carriers from other paths arrive reduced by the isolation between paths. The worst generation point is used. Previously, one shared carrier made the whole product "shared path" at full power.
+2. **Severity from power only:** severity follows desense thresholds. "Shared path, low order" and "Low-order harmonic" are now purple badges, not automatic CRITICAL / MEDIUM.
+3. **Total per receive channel:** all products landing in one channel are power-summed. The dashboard's worst desense and the new "Total interference per receive channel" table use this sum.
+4. **3GPP co-location limit:** shown only when the product forms inside one active unit, as limit at the connector minus the actual isolation, with a warning when isolation is below the 30 dB the limit assumes.
+5. **TDD synchronised switch:** when on, products from TDD carriers into synchronised TDD receivers are shown as INFO and excluded from totals.
+6. **In-overlap desense:** narrow products in wide channels are judged on the desense inside the overlapped part, not only the channel average.
+7. **3-tone sums:** `f1 + f2 + f3` products (for example L800 + L1800 + L2100 into n79) are now included (toggle "3-tone sums").
+8. **Smaller fixes:** NR PRACH uses the UL BWP start and an editable width (default 12 PRB); LTE PUCCH edge width is editable; custom victim NF and isolation are editable; the optimizer snaps to the channel raster and keeps manual UL centres; FDD carriers whose derived UL falls outside the band (for example B66 2180-2200 MHz) are treated as DL-only with a warning.
+
+---
+
 ## Key Capabilities
 
 - **Full 3G / 4G / 5G Band Database (FDD, TDD, SDL, SUL):** Includes 3GPP UMTS FDD & TDD bands (TS 25.101 / 25.102), LTE FDD/TDD/SDL bands with EARFCN offsets (TS 36.101), and 5G NR FR1 & FR2 FDD/TDD/SDL/SUL bands (TS 38.101-1 / 38.101-2), including reverse-duplex bands (B13, B20, B71) and custom user-defined bands.
@@ -30,7 +45,7 @@ You can run the complete **PIM & Inter-Band Interference Analyzer** directly fro
   - Harmonics (`k * f`, k = 2..15) with `k * BW` bandwidth expansion
   - Intra-carrier self-PIM spectral spread (odd orders 3..15)
   - 2-tone intermodulation (`|m*f1 +/- n*f2|`, orders 2..15)
-  - 3-tone intermodulation (`|a*f1 +/- b*f2 +/- c*f3|`, orders 3 and 5)
+  - 3-tone intermodulation (`|a*f1 +/- b*f2 +/- c*f3|`, orders 3 and 5, including all-positive sums)
   - Wideband product bandwidth expansion (`Span = sum(|coeff_i| * BW_i)`)
 - **Power Level (dBm) vs. Frequency Spectrum (MHz) Analyzer:** Visualizes 1st-order Carriers (exact channel bandwidth `1x BW`) against 2nd..Nth order Harmonics (`k * BW`) and hitting IM3/IM5/IM7+ products with Marker 1 crosshair tracking, Peak Search, Zoom Victim RX, drag-to-zoom, and an interactive Harmonic Power & Bandwidth Roll-Off Ladder.
 - **Dedicated Individual Victim RX Analyzers:** Automatically renders an isolated, high-resolution zoomed overlap graph for every jammed uplink receiver channel with exact `% RX BW` overlap, thermal noise floor, in-band PIM level, and inline mitigation power tuning.
@@ -287,13 +302,15 @@ Maps carriers onto physical RF ports (`Path Group`) and monitors shared-feeder m
   - When **In-Band PIM is 10 dB above the Noise Floor** (`I = N + 10 dB`), desense is **`+10.41 dB`** (severe uplink jamming / dropped calls).
 
 ### 3. Understanding Severity Levels
-Severity is assigned automatically from calculated receiver desensitization (`desenseDb`, configurable in **Settings**):
+Severity is assigned from receiver desensitization only (thresholds configurable in **Settings**), using the worse of the channel-average desense and the desense inside the overlapped part of the channel. Power-independent risks are shown separately as purple badges: **Shared path, low order** (order 5 or lower formed in the victim's own path) and **Low-order harmonic** (2nd or 3rd harmonic in the receiver).
 - **`CRITICAL`** (`>= 3.0 dB` desense): Severe uplink coverage and throughput degradation; immediate RF mitigation required (port separation, filtering, carrier relocation, or PIM remediation).
 - **`HIGH`** (`1.0` to `< 3.0 dB` desense): Measurable uplink noise rise visible in OSS counters; mitigation strongly recommended.
 - **`MEDIUM`** (`0.1` to `< 1.0 dB` desense): Slight noise floor elevation; monitor OSS per-PRB RSSI/IoT counters.
 - **`LOW`** (`< 0.1 dB` desense): Frequency overlap exists, but high isolation or low product order keeps power well below thermal noise.
 - **`NEAR_MISS`:** Product does not overlap the victim directly but falls within the configured **Near-miss guard** margin (`MHz`); watch for frequency retunes or wider carrier bandwidths.
-- **`INFO`:** Informational note (e.g., guard-band-only overlap or TDD self-slot exclusion).
+- **`INFO`:** Informational note (e.g., TDD self-slot exclusion, or a TDD aggressor into a synchronised TDD victim when **TDD synchronised** is on).
+
+The **Worst UL Desense (all products)** card and the **Total interference per receive channel** table power-sum every product landing in the same receive channel. Single-product desense is still shown per hit.
 
 ### 4. Reading PRB Impact & OSS Correlation (LTE & 5G NR)
 - **Affected PRB Range (e.g. `PRB 12-48`):** Maps exact overlap frequencies onto the 3GPP active transmission bandwidth (`NRB` resource blocks) excluding lower and upper guard bands.
@@ -306,10 +323,11 @@ Severity is assigned automatically from calculated receiver desensitization (`de
 
 ### 5. Reading Coupling Paths, External PIM & 3GPP Co-Location Caps
 - **Coupling Path & Isolation (`dB`):**
-  - `Shared path (0 dB)`: Carriers share the same physical feeder, combiner, or antenna port (highest conducted PIM risk).
+  - `Shared path (0 dB)`: The product forms in the victim's own feeder, combiner, or antenna port (highest conducted PIM risk).
+  - **Generation point:** each product is evaluated at every path group that carries one of its carriers. Carriers from other path groups reach that point reduced by the isolation between the paths. The worst point is reported (see "Formed in path group" in the hit diagnostics).
   - `Same antenna, diff port` (default `25-30 dB`), `Side-by-side` (`40 dB`), `Vertical separation` (`50 dB`), `Different sector` (`55 dB`): Isolation directly attenuates product power arriving at the victim receiver.
 - **External PIM (`External Scenario = Yes`):** Models metallic non-linear junctions in the near field of outdoor antennas ("rusty bolt" effect) where physical feeder separation alone does not eliminate PIM; requires physical site inspection and antenna tilt/azimuth clearance.
-- **3GPP Co-Location Compliant Cap Case:** Shown in Diagnostics for active equipment (e.g., mMIMO AAU / active DAS), comparing the passive planning model against 3GPP TS 36.104 / 38.104 co-location spurious emission limits (`-96 dBm/100 kHz`).
+- **3GPP Co-Location Limit:** Shown only when the product forms inside one active unit (e.g., mMIMO AAU / active DAS remote). It is the highest level a 3GPP TS 36.104 / 38.104 compliant unit may emit at its antenna connector (`-96 dBm/100 kHz`, scaled to the overlap bandwidth), minus the actual isolation to the victim. A note warns when isolation is below the 30 dB coupling loss the limit assumes.
 
 ---
 

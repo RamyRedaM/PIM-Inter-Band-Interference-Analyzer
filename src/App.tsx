@@ -733,6 +733,32 @@ export default function App() {
               <span>3-tone (up to ord {site.settings.maxThreeToneOrder})</span>
             </label>
 
+            <label
+              className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 cursor-pointer"
+              title="Include all-positive 3-tone sums such as f1+f2+f3 (can land in n77 / n79)"
+            >
+              <input
+                type="checkbox"
+                checked={site.settings.includeThreeToneSum}
+                onChange={(e) => updateSettings({ includeThreeToneSum: e.target.checked })}
+                className="accent-cyan-500"
+              />
+              <span>3-tone sums</span>
+            </label>
+
+            <label
+              className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 cursor-pointer"
+              title="TDD networks on this site are frame-synchronised: products from TDD carriers into TDD receivers are shown as INFO"
+            >
+              <input
+                type="checkbox"
+                checked={site.settings.tddSynchronized}
+                onChange={(e) => updateSettings({ tddSynchronized: e.target.checked })}
+                className="accent-cyan-500"
+              />
+              <span>TDD synchronised</span>
+            </label>
+
             <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"

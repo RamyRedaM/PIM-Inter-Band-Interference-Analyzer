@@ -13,6 +13,7 @@ import {
 import { AnalysisResult, Carrier, CustomReference, Hit, PrbImpact } from '../data/types';
 import { exportSvgElement } from '../utils/exportUtils';
 import { RefChip } from './RefChip';
+import { getPrachPrbRange } from '../engine/pimEngine';
 
 interface VictimDetailChartProps {
   result: AnalysisResult;
@@ -110,8 +111,10 @@ export const VictimDetailChart: React.FC<VictimDetailChartProps> = ({
   const displayedHits = victimHits.slice(0, 12);
   const svgH = Math.max(180, hitsStartY + displayedHits.length * (hitBarH + hitGap) + 24);
 
-  const edgeWidth = victimCarrier?.tech === 'LTE' ? 2 : (victimCarrier?.pucchEdgePrbs ?? 4);
-  const prachStart = victimCarrier?.prachFrequencyOffset;
+  const edgeWidth = victimCarrier?.pucchEdgePrbs ?? (victimCarrier?.tech === 'LTE' ? 2 : 4);
+  const prachRange = victimCarrier ? getPrachPrbRange(victimCarrier) : null;
+  const prachStart = prachRange?.start;
+  const prachWidth = prachRange ? prachRange.end - prachRange.start + 1 : 6;
 
   // Plain-language summary string (Section 6.3.2)
   const summaryLine = prbImpact
@@ -455,7 +458,7 @@ export const VictimDetailChart: React.FC<VictimDetailChartProps> = ({
                         6,
                         freqToX(
                           prbImpact.gridLowMHz +
-                            Math.min(prbImpact.nrb, prachStart + 6) * prbImpact.prbWidthMHz
+                            Math.min(prbImpact.nrb, prachStart + prachWidth) * prbImpact.prbWidthMHz
                         ) - freqToX(prbImpact.gridLowMHz + prachStart * prbImpact.prbWidthMHz)
                       )}
                       height={4}
