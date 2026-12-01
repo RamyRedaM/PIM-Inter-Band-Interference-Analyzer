@@ -21,7 +21,7 @@ export function downloadTextFile(filename: string, content: string, mime = 'text
   URL.revokeObjectURL(url);
 }
 
-export function exportHitsToCsv(hits: Hit[], siteName: string): void {
+export function buildHitsCsvString(hits: Hit[]): string {
   const headers = [
     'ID',
     'Severity',
@@ -86,9 +86,38 @@ export function exportHitsToCsv(hits: Hit[], siteName: string): void {
     h.notes.join(' | '),
   ]);
 
-  const csv = [headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.map(escapeCsvCell).join(','))].join('\n');
+  return [headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.map(escapeCsvCell).join(','))].join('\n');
+}
+
+export function exportHitsToCsv(hits: Hit[], siteName: string): void {
+  const csv = buildHitsCsvString(hits);
   const safeName = (siteName || 'pim_site').replace(/[^a-zA-Z0-9_-]/g, '_');
   downloadTextFile(`${safeName}_pim_hits.csv`, csv, 'text/csv;charset=utf-8');
+}
+
+export async function copyHitsCsvToClipboard(hits: Hit[]): Promise<boolean> {
+  const csv = buildHitsCsvString(hits);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(csv);
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = csv;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 export function exportPerPrbToCsv(prbImpacts: PrbImpact[], siteName: string): void {

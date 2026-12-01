@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
   FilePlus2,
@@ -26,8 +26,13 @@ import {
 import { buildOptionalVictims, SITE_PRESETS } from './data/presets';
 import { analyzeSite, DEFAULT_SETTINGS, sweepCarrierFrequency } from './engine/pimEngine';
 import { exportSiteJson } from './utils/exportUtils';
+import { KpiSummaryStrip } from './components/KpiSummaryStrip';
+import { PortAllocationPanel } from './components/PortAllocationPanel';
+import { PowerSensitivityPanel } from './components/PowerSensitivityPanel';
+import { DedicatedVictimGrid } from './components/DedicatedVictimGrid';
 import { CarrierTable } from './components/CarrierTable';
 import { OverviewSpectrumChart } from './components/OverviewSpectrumChart';
+import { HarmonicsPowerChart } from './components/HarmonicsPowerChart';
 import { VictimDetailChart } from './components/VictimDetailChart';
 import { PsdViewChart } from './components/PsdViewChart';
 import { ResultsDashboard } from './components/ResultsDashboard';
@@ -125,6 +130,51 @@ export default function App() {
   const [showPsdChart, setShowPsdChart] = useState(false);
   const [highlightRefId, setHighlightRefId] = useState<string | null>(null);
 
+  // Non-destructive What-If Power Tuning state (Master + Per-Carrier offsets in dB)
+  const [masterPowerDeltaDb, setMasterPowerDeltaDb] = useState<number>(0);
+  const [carrierPowerDeltasDb, setCarrierPowerDeltasDb] = useState<Record<string, number>>({});
+
+  const effectiveCarriers = useMemo(
+    () =>
+      site.carriers.map((c) => {
+        const delta = masterPowerDeltaDb + (carrierPowerDeltasDb[c.id] ?? 0);
+        if (Math.abs(delta) < 0.001) return c;
+        return {
+          ...c,
+          txPowerDbm: Math.round((c.txPowerDbm + delta) * 10) / 10,
+        };
+      }),
+    [site.carriers, masterPowerDeltaDb, carrierPowerDeltasDb]
+  );
+
+  const hasPowerOffset = useMemo(
+    () =>
+      Math.abs(masterPowerDeltaDb) > 0.01 ||
+      Object.values(carrierPowerDeltasDb).some((v) => Math.abs(v) > 0.01),
+    [masterPowerDeltaDb, carrierPowerDeltasDb]
+  );
+
+  const effectivePowerByCarrierId = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const c of effectiveCarriers) map[c.id] = c.txPowerDbm;
+    return map;
+  }, [effectiveCarriers]);
+
+  const victimImpactByCarrierId = useMemo(() => {
+    const map: Record<string, { overlapPct: number; desenseDb: number }> = {};
+    for (const h of result.hits) {
+      if (h.overlapMHz <= 0 || h.isSelfTdd || h.isExternalScenario) continue;
+      const v = result.victims.find((vic) => vic.id === h.victimId);
+      const cid = v?.carrierId;
+      if (!cid) continue;
+      const prev = map[cid];
+      if (!prev || h.desenseDb > prev.desenseDb) {
+        map[cid] = { overlapPct: h.pctOfVictim, desenseDb: h.desenseDb };
+      }
+    }
+    return map;
+  }, [result]);
+
   // Optimizer state
   const [optimizerResult, setOptimizerResult] = useState<OptimizerResult | null>(null);
   const [isOptimizing, setIsOptimizing] = useState(false);
@@ -205,7 +255,7 @@ export default function App() {
       workerRef.current.postMessage({
         type: 'ANALYZE',
         requestId: reqId,
-        carriers: site.carriers,
+        carriers: effectiveCarriers,
         customVictims: site.customVictims,
         customBands: site.customBands,
         pathRelations: site.pathRelations,
@@ -213,7 +263,7 @@ export default function App() {
       });
     } else {
       const res = analyzeSite(
-        site.carriers,
+        effectiveCarriers,
         site.customVictims,
         site.customBands,
         site.pathRelations,
@@ -221,7 +271,7 @@ export default function App() {
       );
       setResult(res);
     }
-  }, [site]);
+  }, [site, effectiveCarriers]);
 
   const updateSite = useCallback((patch: Partial<SiteConfig>) => {
     setSite((prev) => ({
@@ -257,6 +307,8 @@ export default function App() {
     setSelectedVictimId(null);
     setMatrixFilter(null);
     setOptimizerResult(null);
+    setMasterPowerDeltaDb(0);
+    setCarrierPowerDeltasDb({});
   };
 
   const handleNewSite = () => {
@@ -299,6 +351,8 @@ export default function App() {
     setSelectedVictimId(null);
     setMatrixFilter(null);
     setOptimizerResult(null);
+    setMasterPowerDeltaDb(0);
+    setCarrierPowerDeltasDb({});
   };
 
   const handleSaveSite = () => {
@@ -724,6 +778,85 @@ export default function App() {
       <main className="no-print flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         {activeView === 'WORKBENCH' && (
           <>
+            <KpiSummaryStrip
+              nominalCarriers={site.carriers}
+              effectiveCarriers={effectiveCarriers}
+              result={result}
+              hasPowerOffset={hasPowerOffset}
+            />
+
+            <HarmonicsPowerChart
+              carriers={effectiveCarriers}
+              settings={site.settings}
+              result={result}
+              customReferences={site.customReferences}
+              onSelectHit={handleSelectHit}
+              onNavigateToReferences={handleNavigateToReferences}
+            />
+
+            <DedicatedVictimGrid
+              result={result}
+              carriers={effectiveCarriers}
+              carrierDeltasDb={carrierPowerDeltasDb}
+              onChangeCarrierDelta={(cid, db) =>
+                setCarrierPowerDeltasDb((prev) => ({ ...prev, [cid]: db }))
+              }
+              onInspectVictimDetail={(vid) => {
+                setSelectedVictimId(vid);
+                setActiveView('SPECTRUM');
+              }}
+            />
+
+            <PowerSensitivityPanel
+              nominalCarriers={site.carriers}
+              masterDeltaDb={masterPowerDeltaDb}
+              carrierDeltasDb={carrierPowerDeltasDb}
+              settings={site.settings}
+              result={result}
+              onChangeMasterDelta={setMasterPowerDeltaDb}
+              onChangeCarrierDelta={(cid, db) =>
+                setCarrierPowerDeltasDb((prev) => ({ ...prev, [cid]: db }))
+              }
+              onResetDeltas={() => {
+                setMasterPowerDeltaDb(0);
+                setCarrierPowerDeltasDb({});
+              }}
+              onApplyDeltasToSite={() => {
+                updateSite({ carriers: effectiveCarriers });
+                setMasterPowerDeltaDb(0);
+                setCarrierPowerDeltasDb({});
+              }}
+              onChangeIm3RefDbc={(im3RefDbc) =>
+                updateSettings({
+                  im3RefDbcBySystem: {
+                    ...site.settings.im3RefDbcBySystem,
+                    INDOOR_PASSIVE_DAS: im3RefDbc,
+                    INDOOR_ACTIVE_DAS: im3RefDbc,
+                    OUTDOOR_PASSIVE_ANTENNA: im3RefDbc,
+                    OUTDOOR_MMIMO_AAU: im3RefDbc,
+                    SMALL_CELL: im3RefDbc,
+                    SHARED_TOWER_OTHER_OPERATOR: im3RefDbc,
+                    CUSTOM: im3RefDbc,
+                  },
+                })
+              }
+            />
+
+            <PortAllocationPanel
+              carriers={site.carriers}
+              effectiveCarriers={effectiveCarriers}
+              settings={site.settings}
+              onChangeCarriers={(carriers: Carrier[]) => updateSite({ carriers })}
+              onChangeCrossPortIsolation={(isoDb) =>
+                updateSettings({
+                  isolationDb: {
+                    ...site.settings.isolationDb,
+                    SAME_ANTENNA_DIFF_PORT: isoDb,
+                  },
+                })
+              }
+            />
+
             <CarrierTable
               carriers={site.carriers}
               customVictims={site.customVictims}
@@ -731,6 +864,8 @@ export default function App() {
               pathRelations={site.pathRelations}
               defaultNfBySystem={site.settings.defaultNfBySystem}
               customReferences={site.customReferences}
+              effectivePowerByCarrierId={effectivePowerByCarrierId}
+              victimImpactByCarrierId={victimImpactByCarrierId}
               onChangeCarriers={(carriers: Carrier[]) => updateSite({ carriers })}
               onChangeCustomVictims={(customVictims: CustomVictim[]) => updateSite({ customVictims })}
               onAddCustomBand={(band: BandDef) =>
@@ -743,7 +878,7 @@ export default function App() {
             />
 
             <OverviewSpectrumChart
-              carriers={site.carriers}
+              carriers={effectiveCarriers}
               customBands={site.customBands}
               result={result}
               selectedHitId={selectedHitId}
@@ -777,8 +912,27 @@ export default function App() {
 
         {activeView === 'SPECTRUM' && (
           <>
+            <HarmonicsPowerChart
+              carriers={effectiveCarriers}
+              settings={site.settings}
+              result={result}
+              customReferences={site.customReferences}
+              onSelectHit={handleSelectHit}
+              onNavigateToReferences={handleNavigateToReferences}
+            />
+
+            <DedicatedVictimGrid
+              result={result}
+              carriers={effectiveCarriers}
+              carrierDeltasDb={carrierPowerDeltasDb}
+              onChangeCarrierDelta={(cid, db) =>
+                setCarrierPowerDeltasDb((prev) => ({ ...prev, [cid]: db }))
+              }
+              onInspectVictimDetail={(vid) => setSelectedVictimId(vid)}
+            />
+
             <OverviewSpectrumChart
-              carriers={site.carriers}
+              carriers={effectiveCarriers}
               customBands={site.customBands}
               result={result}
               selectedHitId={selectedHitId}
@@ -791,7 +945,7 @@ export default function App() {
 
             <VictimDetailChart
               result={result}
-              carriers={site.carriers}
+              carriers={effectiveCarriers}
               selectedVictimId={selectedVictimId}
               customReferences={site.customReferences}
               onSelectVictim={(vid) => setSelectedVictimId(vid)}
@@ -812,7 +966,7 @@ export default function App() {
               </div>
               {showPsdChart && (
                 <PsdViewChart
-                  carriers={site.carriers}
+                  carriers={effectiveCarriers}
                   result={result}
                   customReferences={site.customReferences}
                   onNavigateToReferences={handleNavigateToReferences}

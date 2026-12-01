@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   Columns,
+  Copy,
   Download,
   FileSpreadsheet,
   Search,
@@ -17,7 +19,7 @@ import {
   Severity,
 } from '../data/types';
 import { formatCouplingLabel } from '../engine/pimEngine';
-import { exportHitsToCsv, exportPerPrbToCsv } from '../utils/exportUtils';
+import { copyHitsCsvToClipboard, exportHitsToCsv, exportPerPrbToCsv } from '../utils/exportUtils';
 import { RefChip } from './RefChip';
 import { SeverityLabel } from './SeverityLabel';
 
@@ -85,6 +87,15 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiText, setAiText] = useState<string | null>(null);
+  const [copiedCsv, setCopiedCsv] = useState(false);
+
+  const handleCopyCsv = async () => {
+    const ok = await copyHitsCsvToClipboard(filteredHits);
+    if (ok) {
+      setCopiedCsv(true);
+      setTimeout(() => setCopiedCsv(false), 2000);
+    }
+  };
 
   const handleExplainAi = async () => {
     setAiLoading(true);
@@ -489,6 +500,19 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export Hits CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyCsv}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded hover:border-cyan-500 cursor-pointer whitespace-nowrap"
+              title="Copy Hits CSV directly to clipboard for Excel"
+            >
+              {copiedCsv ? (
+                <Check className="w-3.5 h-3.5 text-emerald-500" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              <span>{copiedCsv ? 'Copied CSV' : 'Copy CSV'}</span>
             </button>
             <button
               type="button"

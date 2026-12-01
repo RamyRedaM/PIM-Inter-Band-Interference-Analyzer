@@ -41,6 +41,8 @@ interface CarrierTableProps {
   pathRelations: Record<string, PathRelationType>;
   defaultNfBySystem: Record<SystemType, number>;
   customReferences: CustomReference[];
+  effectivePowerByCarrierId?: Record<string, number>;
+  victimImpactByCarrierId?: Record<string, { overlapPct: number; desenseDb: number }>;
   onChangeCarriers: (carriers: Carrier[]) => void;
   onChangeCustomVictims: (victims: CustomVictim[]) => void;
   onAddCustomBand: (band: BandDef) => void;
@@ -91,6 +93,8 @@ export const CarrierTable: React.FC<CarrierTableProps> = ({
   pathRelations,
   defaultNfBySystem,
   customReferences,
+  effectivePowerByCarrierId,
+  victimImpactByCarrierId,
   onChangeCarriers,
   onChangeCustomVictims,
   onAddCustomBand,
@@ -491,9 +495,10 @@ export const CarrierTable: React.FC<CarrierTableProps> = ({
                   {freqInputMode === 'MHZ' ? 'DL / Ch (MHz)' : 'EARFCN / NR-ARFCN'}
                 </th>
                 <th className="py-2.5 px-2 min-w-[92px]">BW (MHz)</th>
-                <th className="py-2.5 px-2 min-w-[92px]">UL (MHz)</th>
-                <th className="py-2.5 px-2 min-w-[82px]">Tx (dBm)</th>
-                <th className="py-2.5 px-2 min-w-[155px]">System Type</th>
+                <th className="py-2.5 px-2 min-w-[100px]">UL / RX Status</th>
+                <th className="py-2.5 px-2 min-w-[78px]">Tx (dBm)</th>
+                <th className="py-2.5 px-2 min-w-[76px]">Pwr (W)</th>
+                <th className="py-2.5 px-2 min-w-[150px]">System Type</th>
                 <th className="py-2.5 px-2 min-w-[105px]">Path Group</th>
                 <th className="py-2.5 px-2 min-w-[70px]">Sector</th>
                 <th className="py-2.5 px-2 min-w-[70px]">SCS (kHz)</th>
@@ -674,7 +679,7 @@ export const CarrierTable: React.FC<CarrierTableProps> = ({
                         </div>
                       </td>
 
-                      {/* UL Centre */}
+                      {/* UL Centre + Inline RX Impact Status */}
                       <td className="py-2 px-2">
                         {band?.duplex === 'TDD' ? (
                           <span className="font-mono text-[11px] text-slate-400">TDD same</span>
@@ -694,9 +699,23 @@ export const CarrierTable: React.FC<CarrierTableProps> = ({
                             className="w-full font-mono tabular-nums bg-transparent border border-slate-200 dark:border-slate-700/80 rounded px-1.5 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500"
                           />
                         )}
+                        {c.enabled && c.isVictim && band?.duplex !== 'SDL' && (
+                          <div className="mt-1">
+                            {victimImpactByCarrierId?.[c.id] ? (
+                              <span className="inline-block px-1.5 py-0.2 rounded bg-rose-500/15 border border-rose-500/40 text-rose-600 dark:text-rose-400 font-mono text-[9.5px] font-bold tabular-nums">
+                                HIT {victimImpactByCarrierId[c.id].overlapPct.toFixed(0)}% (+
+                                {victimImpactByCarrierId[c.id].desenseDb.toFixed(1)}dB)
+                              </span>
+                            ) : (
+                              <span className="inline-block px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-400 font-mono text-[9.5px] font-semibold">
+                                RX SAFE
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
 
-                      {/* Tx Power */}
+                      {/* Tx Power (dBm) */}
                       <td className="py-2 px-2">
                         <input
                           type="number"
@@ -708,6 +727,48 @@ export const CarrierTable: React.FC<CarrierTableProps> = ({
                           }}
                           className="w-full font-mono tabular-nums bg-transparent border border-slate-200 dark:border-slate-700/80 rounded px-1.5 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500"
                         />
+                        {effectivePowerByCarrierId?.[c.id] !== undefined &&
+                          Math.abs(effectivePowerByCarrierId[c.id] - c.txPowerDbm) > 0.05 && (
+                            <div className="text-[9.5px] font-mono font-semibold text-cyan-600 dark:text-cyan-400 mt-0.5 tabular-nums">
+                              Eff: {effectivePowerByCarrierId[c.id].toFixed(1)}
+                            </div>
+                          )}
+                      </td>
+
+                      {/* Synchronized Power (Watts) */}
+                      <td className="py-2 px-2">
+                        {(() => {
+                          const nomWatts = Math.pow(10, c.txPowerDbm / 10) / 1000;
+                          const effDbm = effectivePowerByCarrierId?.[c.id];
+                          const effWatts =
+                            effDbm !== undefined ? Math.pow(10, effDbm / 10) / 1000 : null;
+                          return (
+                            <>
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="0.01"
+                                value={Number(nomWatts.toFixed(1))}
+                                onChange={(e) => {
+                                  const w = parseFloat(e.target.value);
+                                  if (Number.isFinite(w) && w > 0) {
+                                    const dbm = Math.round(10 * Math.log10(w * 1000) * 10) / 10;
+                                    updateCarrier(c.id, { txPowerDbm: dbm });
+                                  }
+                                }}
+                                aria-label={`Power in Watts for ${c.label}`}
+                                className="w-full font-mono tabular-nums bg-transparent border border-slate-200 dark:border-slate-700/80 rounded px-1.5 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500"
+                              />
+                              {effWatts !== null &&
+                                effDbm !== undefined &&
+                                Math.abs(effDbm - c.txPowerDbm) > 0.05 && (
+                                  <div className="text-[9.5px] font-mono font-semibold text-cyan-600 dark:text-cyan-400 mt-0.5 tabular-nums">
+                                    Eff: {effWatts >= 1 ? `${effWatts.toFixed(1)}W` : `${(effWatts * 1000).toFixed(0)}mW`}
+                                  </div>
+                                )}
+                            </>
+                          );
+                        })()}
                       </td>
 
                       {/* System Type */}
@@ -877,7 +938,7 @@ export const CarrierTable: React.FC<CarrierTableProps> = ({
                     {/* Validation Errors Row */}
                     {errs.length > 0 && (
                       <tr className="bg-rose-500/5">
-                        <td colSpan={14} className="px-4 py-1.5">
+                        <td colSpan={15} className="px-4 py-1.5">
                           <div className="flex items-center gap-2 text-[11px] text-rose-600 dark:text-rose-400">
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                             <span>{errs.join(' ')}</span>
@@ -889,7 +950,7 @@ export const CarrierTable: React.FC<CarrierTableProps> = ({
                     {/* Advanced Carrier Settings Drawer */}
                     {isExpanded && (
                       <tr className="bg-slate-50/90 dark:bg-[#090F1D]">
-                        <td colSpan={14} className="px-4 py-3 border-t border-slate-200/70 dark:border-slate-800/70">
+                        <td colSpan={15} className="px-4 py-3 border-t border-slate-200/70 dark:border-slate-800/70">
                           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
                             <div>
                               <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
