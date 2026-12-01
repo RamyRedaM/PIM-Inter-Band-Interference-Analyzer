@@ -6,6 +6,23 @@ An engineering web workbench for RF planning and optimization engineers to calcu
 
 ---
 
+## Quick Start: Download Standalone HTML (No Installation Required)
+
+You can run the complete **PIM & Inter-Band Interference Analyzer** directly from a single self-contained HTML file with **no Node.js, no server, and no internet connection required**:
+
+- **File in this repository:** [`PIM_InterBand_Analyzer.html`](PIM_InterBand_Analyzer.html)
+- **Direct Download Link (Raw):** [Download `PIM_InterBand_Analyzer.html`](https://raw.githubusercontent.com/RamyRedaM/PIM-Calculator---Mobile-Telecom-Multi-Band---Multi-Techno/main/PIM_InterBand_Analyzer.html)
+
+### How to Download & Run from GitHub
+1. Click [`PIM_InterBand_Analyzer.html`](PIM_InterBand_Analyzer.html) in the repository file list (or right-click the **Direct Download Link** above and choose **Save Link As...**).
+2. On the GitHub file page, click the **Download raw file** button (top-right download icon) to save `PIM_InterBand_Analyzer.html` to your computer.
+3. **Double-click** `PIM_InterBand_Analyzer.html` to open it directly in **Chrome, Edge, Firefox, or Safari**.
+4. All RF calculations (3G UMTS, 4G LTE, 5G NR band catalog, harmonics, IM2-IM15, PRB heatmaps, Power Sensitivity simulator, Carrier Placement Optimizer, CSV/JSON/SVG/PNG/PDF exports, and browser `localStorage` site saving) work **100% offline** in the standalone HTML file.
+
+> **Note:** Only the optional server-side **"Explain results with AI"** button requires running the Node.js server with a `GEMINI_API_KEY`; every RF calculation, chart, optimizer, and export works natively inside the standalone HTML file.
+
+---
+
 ## Key Capabilities
 
 - **Full 3G / 4G / 5G Band Database (FDD, TDD, SDL, SUL):** Includes 3GPP UMTS FDD & TDD bands (TS 25.101 / 25.102), LTE FDD/TDD/SDL bands with EARFCN offsets (TS 36.101), and 5G NR FR1 & FR2 FDD/TDD/SDL/SUL bands (TS 38.101-1 / 38.101-2), including reverse-duplex bands (B13, B20, B71) and custom user-defined bands.
@@ -328,11 +345,16 @@ npm test
 ```
 Runs the Vitest suite (`src/engine/__tests__/pimEngine.test.ts`) verifying harmonic/IM2/IM3 frequency accuracy, reverse-duplex UL calculations, IEC 62037 power scaling, thermal noise floor, receiver desense, exact LTE/NR PRB boundary mapping, and 3GPP EARFCN/NR-ARFCN conversions.
 
-### Production Build & Type Check
+### Production Build, Standalone HTML & Type Check
 ```bash
 npm run lint
 npm run build
 npm start
+```
+
+To rebuild the single-file offline HTML release (`PIM_InterBand_Analyzer.html`) after editing the source code:
+```bash
+npm run build:html
 ```
 
 ---
@@ -340,6 +362,8 @@ npm start
 ## Project Structure
 
 ```text
+├── PIM_InterBand_Analyzer.html          # Self-contained offline single-file HTML build for direct download
+├── scripts/build-standalone.mjs         # Bundles compiled CSS & JS into PIM_InterBand_Analyzer.html
 ├── server.ts                            # Express + Vite server & optional /api/ai/explain route
 ├── docs/screenshots/                    # README application snapshots
 ├── src/

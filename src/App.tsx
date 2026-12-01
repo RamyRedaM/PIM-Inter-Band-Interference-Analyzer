@@ -200,20 +200,40 @@ export default function App() {
     }
   }, [darkMode]);
 
-  // Check optional AI endpoint availability (app works fully without Gemini API key)
+  // Check optional AI endpoint availability (app works fully without Gemini API key or server)
   useEffect(() => {
+    const isStandalone =
+      window.location.protocol === 'file:' ||
+      Boolean((window as unknown as Record<string, unknown>).__STANDALONE_HTML__);
+    if (isStandalone) {
+      setAiAvailable(false);
+      return;
+    }
     fetch('/api/ai/status')
       .then((r) => r.json())
       .then((d) => setAiAvailable(Boolean(d?.available)))
       .catch(() => setAiAvailable(false));
   }, []);
 
-  // Initialize Web Worker
+  // Initialize Web Worker (disabled in standalone single-file HTML / file:// mode; uses synchronous engine)
   useEffect(() => {
+    const isStandalone =
+      window.location.protocol === 'file:' ||
+      Boolean((window as unknown as Record<string, unknown>).__STANDALONE_HTML__);
+    if (isStandalone) {
+      workerRef.current = null;
+      return;
+    }
     try {
       const worker = new Worker(new URL('./engine/pimWorker.ts', import.meta.url), {
         type: 'module',
       });
+      worker.onerror = () => {
+        worker.terminate();
+        workerRef.current = null;
+        setIsComputing(false);
+        setIsOptimizing(false);
+      };
       worker.onmessage = (e: MessageEvent) => {
         const msg = e.data;
         if (msg.type === 'PROGRESS' && msg.requestId === reqIdRef.current) {
