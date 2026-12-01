@@ -66,7 +66,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({ site, result }
           </div>
         </div>
         <div>
-          <div className="text-[10px] text-slate-500">Worst Desense</div>
+          <div className="text-[10px] text-slate-500">Worst Desense (all products)</div>
           <div className="font-mono text-base font-bold">
             {result.summary.worstDesenseDb.toFixed(2)} dB
           </div>

@@ -198,6 +198,54 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 className="w-full font-mono tabular-nums bg-transparent border border-slate-200 dark:border-slate-700 rounded px-2.5 py-1.5 focus:outline-none focus:border-cyan-500"
               />
             </div>
+
+            <div>
+              <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                Coupling assumed by co-location limit (dB)
+              </label>
+              <input
+                type="number"
+                step="1"
+                value={settings.colocAssumedCouplingDb}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (Number.isFinite(v)) update({ colocAssumedCouplingDb: v });
+                }}
+                className="w-full font-mono tabular-nums bg-transparent border border-slate-200 dark:border-slate-700 rounded px-2.5 py-1.5 focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                Custom victim default NF (dB)
+              </label>
+              <input
+                type="number"
+                step="0.5"
+                value={settings.customVictimNfDb}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (Number.isFinite(v)) update({ customVictimNfDb: v });
+                }}
+                className="w-full font-mono tabular-nums bg-transparent border border-slate-200 dark:border-slate-700 rounded px-2.5 py-1.5 focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                Custom victim default isolation (dB)
+              </label>
+              <input
+                type="number"
+                step="1"
+                value={settings.customVictimIsolationDb}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (Number.isFinite(v)) update({ customVictimIsolationDb: v });
+                }}
+                className="w-full font-mono tabular-nums bg-transparent border border-slate-200 dark:border-slate-700 rounded px-2.5 py-1.5 focus:outline-none focus:border-cyan-500"
+              />
+            </div>
           </div>
         </div>
 

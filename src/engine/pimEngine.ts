@@ -15,7 +15,9 @@ import {
   Product,
   ProductTerm,
   Severity,
+  StructuralRisk,
   SystemType,
+  VictimAggregate,
   VictimWindow,
 } from '../data/types';
 import { findBandById } from '../data/bands';
@@ -33,6 +35,11 @@ export const DEFAULT_SETTINGS: AnalysisSettings = {
   nearMissGuardMHz: 5,
   checkFullBand: false,
   includeExternalPimScenario: true,
+  includeThreeToneSum: true,
+  tddSynchronized: false,
+  customVictimNfDb: 5,
+  customVictimIsolationDb: 40,
+  colocAssumedCouplingDb: 30,
 
   im3RefDbcBySystem: {
     INDOOR_PASSIVE_DAS: -150,
@@ -121,7 +128,8 @@ export function buildAggressorsAndVictims(
   carriers: Carrier[],
   customVictims: CustomVictim[],
   customBands: BandDef[],
-  settings: AnalysisSettings
+  settings: AnalysisSettings,
+  warnings: string[] = []
 ): { aggressors: AggressorItem[]; victims: VictimWindow[] } {
   const aggressors: AggressorItem[] = [];
   const victims: VictimWindow[] = [];
@@ -168,7 +176,22 @@ export function buildAggressorsAndVictims(
       } else {
         const ulCentre = getCarrierUlCentre(c, band);
         const ulBw = c.ulBandwidth ?? c.bandwidth;
-        if (ulCentre !== undefined) {
+        // A derived UL channel outside the band's UL range means the carrier sits in a DL-only
+        // part of the band (for example B66 2180-2200 MHz). It has no UL receiver to protect.
+        const ulIsDerived = c.ulCentre === undefined || !Number.isFinite(c.ulCentre);
+        if (
+          ulCentre !== undefined &&
+          ulIsDerived &&
+          band?.ulLow !== undefined &&
+          band?.ulHigh !== undefined &&
+          (ulCentre - ulBw / 2 < band.ulLow - 1e-6 || ulCentre + ulBw / 2 > band.ulHigh + 1e-6)
+        ) {
+          warnings.push(
+            `${c.label}: derived UL channel ${roundToHzMHz(ulCentre - ulBw / 2)}-${roundToHzMHz(
+              ulCentre + ulBw / 2
+            )} MHz falls outside ${band.id} UL (${band.ulLow}-${band.ulHigh} MHz). The carrier is treated as DL-only (no UL victim). Enter a UL centre manually if this is wrong.`
+          );
+        } else if (ulCentre !== undefined) {
           const low = roundToHzMHz(ulCentre - ulBw / 2);
           const high = roundToHzMHz(ulCentre + ulBw / 2);
           victims.push({
@@ -226,7 +249,7 @@ export function buildAggressorsAndVictims(
   for (const cv of customVictims) {
     if (!cv.enabled) continue;
     const bw = Math.max(roundToHzMHz(cv.high - cv.low), 0.001);
-    const nfDb = 5;
+    const nfDb = cv.nfDb ?? settings.customVictimNfDb ?? 5;
     victims.push({
       id: `v-custom-${cv.id}`,
       name: cv.name,
@@ -237,6 +260,7 @@ export function buildAggressorsAndVictims(
       nfDb,
       noiseFloorDbm: cv.noiseFloorDbm ?? computeNoiseFloorDbm(bw, nfDb),
       isCustom: true,
+      isolationDb: cv.isolationDb ?? settings.customVictimIsolationDb ?? 40,
     });
   }
 
@@ -338,12 +362,8 @@ export function generateProducts(
   // A) Harmonics (k = 2..N)
   if (settings.includeHarmonics) {
     for (const A of aggressors) {
+      // Harmonics follow includeHarmonics only (even k kept even when even-order IM is off).
       for (let k = 2; k <= N; k++) {
-        if (k % 2 === 0 && !settings.includeEvenOrders) {
-          // Harmonics are controlled by includeHarmonics; keep 2nd harmonic even if even IM off?
-          // Wait: spec 4.1 says: include even orders (default ON), include harmonics (default ON, k up to max order).
-          // Keep harmonics active whenever includeHarmonics is ON.
-        }
         pushProduct(
           'HARMONIC',
           k,
@@ -445,8 +465,8 @@ export function generateProducts(
                 const span = a * A.bw + b * B.bw + c * C.bw;
 
                 for (const [sa, sb, sc] of signCombos) {
-                  // Spec: at least one negative for difference products; skip all-positive unless order <= max3
-                  if (sa > 0 && sb > 0 && sc > 0) continue;
+                  // All-positive sums (e.g. f1+f2+f3) can land in high bands such as n77 / n79
+                  if (sa > 0 && sb > 0 && sc > 0 && !settings.includeThreeToneSum) continue;
                   const raw = sa * a * A.freq + sb * b * B.freq + sc * c * C.freq;
                   const centre = Math.abs(raw);
                   const flip = raw < 0 ? -1 : 1;
@@ -490,96 +510,119 @@ function isOutdoorAntennaOrAau(systemType: SystemType): boolean {
   );
 }
 
+interface PathNode {
+  pathGroup?: string;
+  sector?: string;
+  systemType?: SystemType;
+}
+
+/**
+ * Isolation between two RF paths (path groups). Same group, or a user relation of SHARED_PATH,
+ * means 0 dB. Otherwise the user relation wins, then other-operator, then sector rules.
+ */
+export function pairIsolation(
+  a: PathNode,
+  b: PathNode,
+  pathRelations: Record<string, PathRelationType>,
+  settings: AnalysisSettings
+): { couplingPath: CouplingPath; isolationDb: number } {
+  if (a.pathGroup !== undefined && a.pathGroup === b.pathGroup) {
+    return { couplingPath: 'SHARED_PATH', isolationDb: settings.isolationDb.SHARED_PATH };
+  }
+  const rel =
+    a.pathGroup !== undefined && b.pathGroup !== undefined
+      ? pathRelations[makePathPairKey(a.pathGroup, b.pathGroup)]
+      : undefined;
+  if (rel && rel !== 'AUTO') {
+    return { couplingPath: rel, isolationDb: settings.isolationDb[rel] };
+  }
+  if (a.systemType === 'SHARED_TOWER_OTHER_OPERATOR' || b.systemType === 'SHARED_TOWER_OTHER_OPERATOR') {
+    return { couplingPath: 'OTHER_OPERATOR', isolationDb: settings.isolationDb.OTHER_OPERATOR };
+  }
+  if (a.sector === b.sector || a.sector === 'Omni' || b.sector === 'Omni') {
+    return {
+      couplingPath: 'SAME_SECTOR_SEPARATE_ANTENNA',
+      isolationDb: settings.isolationDb.SAME_SECTOR_SEPARATE_ANTENNA,
+    };
+  }
+  return { couplingPath: 'DIFFERENT_SECTOR', isolationDb: settings.isolationDb.DIFFERENT_SECTOR };
+}
+
+/** Coupling from a generation point (path group) to a victim receiver. */
+export function couplingToVictim(
+  gen: PathNode,
+  victim: VictimWindow,
+  pathRelations: Record<string, PathRelationType>,
+  settings: AnalysisSettings
+): { couplingPath: CouplingPath; isolationDb: number } {
+  if (victim.isCustom || !victim.pathGroup) {
+    return {
+      couplingPath: 'SAME_SECTOR_SEPARATE_ANTENNA',
+      isolationDb: victim.isolationDb ?? settings.customVictimIsolationDb,
+    };
+  }
+  return pairIsolation(gen, victim, pathRelations, settings);
+}
+
+/**
+ * Backwards-compatible helper: worst-case coupling from any term carrier's path to the victim.
+ * The engine itself uses the generation-point model in evaluateGenerationPoints().
+ */
 export function determineCouplingPath(
   termCarriers: Carrier[],
   victim: VictimWindow,
   pathRelations: Record<string, PathRelationType>,
   settings: AnalysisSettings
 ): { couplingPath: CouplingPath; isolationDb: number } {
-  if (victim.isCustom || !victim.pathGroup) {
-    // External custom victim (GNSS, Wi-Fi, TETRA): assume separate antenna isolation by default
-    return {
-      couplingPath: 'SAME_SECTOR_SEPARATE_ANTENNA',
-      isolationDb: settings.isolationDb.SAME_SECTOR_SEPARATE_ANTENNA,
-    };
-  }
-
-  // Check if any term carrier shares pathGroup with victim
+  let best = { couplingPath: 'DIFFERENT_SECTOR' as CouplingPath, isolationDb: Infinity };
   for (const tc of termCarriers) {
-    if (tc.pathGroup === victim.pathGroup) {
-      return { couplingPath: 'SHARED_PATH', isolationDb: settings.isolationDb.SHARED_PATH };
-    }
-    const pairKey = makePathPairKey(tc.pathGroup, victim.pathGroup);
-    const rel = pathRelations[pairKey];
-    if (rel === 'SHARED_PATH') {
-      return { couplingPath: 'SHARED_PATH', isolationDb: settings.isolationDb.SHARED_PATH };
-    }
+    const c = couplingToVictim(tc, victim, pathRelations, settings);
+    if (c.isolationDb < best.isolationDb) best = c;
   }
-
-  // Evaluate worst-case (lowest isolation) coupling across term carriers
-  let bestPath: CouplingPath = 'DIFFERENT_SECTOR';
-  let lowestIso = settings.isolationDb.DIFFERENT_SECTOR;
-
-  for (const tc of termCarriers) {
-    const pairKey = makePathPairKey(tc.pathGroup, victim.pathGroup);
-    const rel = pathRelations[pairKey];
-    let path: CouplingPath;
-    let iso: number;
-
-    if (rel && rel !== 'AUTO') {
-      path = rel;
-      iso = settings.isolationDb[rel];
-    } else if (
-      tc.systemType === 'SHARED_TOWER_OTHER_OPERATOR' ||
-      victim.systemType === 'SHARED_TOWER_OTHER_OPERATOR'
-    ) {
-      path = 'OTHER_OPERATOR';
-      iso = settings.isolationDb.OTHER_OPERATOR;
-    } else if (tc.sector === victim.sector || tc.sector === 'Omni' || victim.sector === 'Omni') {
-      path = 'SAME_SECTOR_SEPARATE_ANTENNA';
-      iso = settings.isolationDb.SAME_SECTOR_SEPARATE_ANTENNA;
-    } else {
-      path = 'DIFFERENT_SECTOR';
-      iso = settings.isolationDb.DIFFERENT_SECTOR;
-    }
-
-    if (iso < lowestIso) {
-      lowestIso = iso;
-      bestPath = path;
-    }
+  if (!Number.isFinite(best.isolationDb)) {
+    return couplingToVictim({}, victim, pathRelations, settings);
   }
+  return best;
+}
 
-  return { couplingPath: bestPath, isolationDb: lowestIso };
+export interface ProductPowerOptions {
+  /** Power (dBm) of each term carrier as seen at the generation point. Defaults to txPowerDbm. */
+  powerOverrides?: Map<string, number>;
+  /** Carriers whose system type sets the PIM rating of the non-linear element. Defaults to all terms. */
+  ratingCarriers?: Carrier[];
 }
 
 export function computeProductPowerDbm(
   product: Product,
   carrierMap: Map<string, Carrier>,
   settings: AnalysisSettings,
-  isExternalScenario = false
+  isExternalScenario = false,
+  options: ProductPowerOptions = {}
 ): { pGenDbm: number; isActiveSource: boolean } {
   const termCarriers = product.terms
     .map((t) => carrierMap.get(t.carrierId))
     .filter((c): c is Carrier => Boolean(c));
+  const powerOf = (c: Carrier | undefined, carrierId: string) =>
+    options.powerOverrides?.get(carrierId) ?? (c ? c.txPowerDbm : 43);
 
   const isActiveSource =
     !isExternalScenario && termCarriers.some((c) => isActiveEquipment(c.systemType));
 
-  // Worst (highest / least negative) IM3 ref among term carriers
+  // Worst (highest / least negative) IM3 rating among the elements at the generation point
+  const ratingSet =
+    options.ratingCarriers && options.ratingCarriers.length > 0 ? options.ratingCarriers : termCarriers;
   let im3RefDbc = -153;
   if (isExternalScenario) {
     im3RefDbc = settings.externalPimRefDbc;
-  } else if (termCarriers.length > 0) {
-    im3RefDbc = Math.max(
-      ...termCarriers.map((c) => settings.im3RefDbcBySystem[c.systemType] ?? -150)
-    );
+  } else if (ratingSet.length > 0) {
+    im3RefDbc = Math.max(...ratingSet.map((c) => settings.im3RefDbcBySystem[c.systemType] ?? -150));
   }
 
   const s = settings.powerSlopeFactor;
 
   if (product.type === 'HARMONIC') {
-    const c = termCarriers[0];
-    const p = c ? c.txPowerDbm : 43;
+    const t = product.terms[0];
+    const p = powerOf(termCarriers[0], t.carrierId);
     const k = product.order;
     const h2Ref = isExternalScenario ? settings.externalPimRefDbc : settings.harmonic2RefDbc;
     const pGen = 43 + h2Ref - settings.harmonicOrderDropDb * (k - 2) + s * k * (p - 43);
@@ -588,31 +631,100 @@ export function computeProductPowerDbm(
 
   // Reference power at 2 x 43 dBm (Section 5.5)
   const pref3 = 43 + im3RefDbc;
-  const prefOdd = (oddOrder: number) =>
-    pref3 - settings.oddOrderDropDb * ((oddOrder - 3) / 2);
-
-  let prefOrder: number;
-  if (product.order % 2 === 1) {
-    prefOrder = prefOdd(product.order);
-  } else {
-    prefOrder = prefOdd(product.order + 1) + settings.evenOrderOffsetDb;
-  }
+  const prefOdd = (oddOrder: number) => pref3 - settings.oddOrderDropDb * ((oddOrder - 3) / 2);
+  const prefOrder =
+    product.order % 2 === 1
+      ? prefOdd(product.order)
+      : prefOdd(product.order + 1) + settings.evenOrderOffsetDb;
 
   let powerDeltaSum = 0;
   if (product.type === 'INTRA_CARRIER') {
-    const c = termCarriers[0];
-    const p = c ? c.txPowerDbm : 43;
-    powerDeltaSum = product.order * (p - 43);
+    const t = product.terms[0];
+    powerDeltaSum = product.order * (powerOf(termCarriers[0], t.carrierId) - 43);
   } else {
     for (const term of product.terms) {
       const c = carrierMap.get(term.carrierId);
-      const p = c ? c.txPowerDbm : 43;
-      powerDeltaSum += Math.abs(term.coeff) * (p - 43);
+      powerDeltaSum += Math.abs(term.coeff) * (powerOf(c, term.carrierId) - 43);
     }
   }
 
-  const pGenDbm = prefOrder + s * powerDeltaSum;
-  return { pGenDbm, isActiveSource };
+  return { pGenDbm: prefOrder + s * powerDeltaSum, isActiveSource };
+}
+
+export interface GenerationPointResult {
+  generationGroup: string;
+  pGenDbm: number;
+  couplingPath: CouplingPath;
+  isolationDb: number;
+  /** pGen - isolation (before bandwidth scaling), used to pick the worst point */
+  pAtVictimDbm: number;
+  /** all term carriers sit in this group and the group is active equipment */
+  formedInsideActiveUnit: boolean;
+}
+
+/**
+ * Generation-point model (audit fix 1). A product forms in one non-linear element. For every
+ * path group that carries at least one term, carriers native to that group contribute full power,
+ * carriers from other groups only arrive after the isolation between the two paths. The product
+ * then couples to the victim with the isolation from that group to the victim. The worst
+ * (highest level at the victim) generation point is returned.
+ */
+export function evaluateGenerationPoints(
+  product: Product,
+  termCarriers: Carrier[],
+  victim: VictimWindow,
+  carrierMap: Map<string, Carrier>,
+  pathRelations: Record<string, PathRelationType>,
+  settings: AnalysisSettings
+): GenerationPointResult {
+  const groups = Array.from(new Set(termCarriers.map((c) => c.pathGroup)));
+  let best: GenerationPointResult | null = null;
+
+  for (const g of groups) {
+    const native = termCarriers.filter((c) => c.pathGroup === g);
+    const rep = native[0];
+    const powerOverrides = new Map<string, number>();
+    for (const c of termCarriers) {
+      if (c.pathGroup === g) {
+        powerOverrides.set(c.id, c.txPowerDbm);
+      } else {
+        powerOverrides.set(c.id, c.txPowerDbm - pairIsolation(c, rep, pathRelations, settings).isolationDb);
+      }
+    }
+    const { pGenDbm } = computeProductPowerDbm(product, carrierMap, settings, false, {
+      powerOverrides,
+      ratingCarriers: native,
+    });
+    const coupling = couplingToVictim(rep, victim, pathRelations, settings);
+    const pAtVictimDbm = pGenDbm - coupling.isolationDb;
+    const formedInsideActiveUnit =
+      native.length === termCarriers.length && isActiveEquipment(rep.systemType);
+    if (!best || pAtVictimDbm > best.pAtVictimDbm + 1e-9) {
+      best = {
+        generationGroup: g,
+        pGenDbm,
+        couplingPath: coupling.couplingPath,
+        isolationDb: coupling.isolationDb,
+        pAtVictimDbm,
+        formedInsideActiveUnit,
+      };
+    }
+  }
+
+  if (!best) {
+    // No resolvable term carriers: fall back to rated power with custom/sector coupling
+    const { pGenDbm } = computeProductPowerDbm(product, carrierMap, settings, false);
+    const coupling = couplingToVictim({}, victim, pathRelations, settings);
+    return {
+      generationGroup: '',
+      pGenDbm,
+      couplingPath: coupling.couplingPath,
+      isolationDb: coupling.isolationDb,
+      pAtVictimDbm: pGenDbm - coupling.isolationDb,
+      formedInsideActiveUnit: false,
+    };
+  }
+  return best;
 }
 
 export function computeHitPrbDetails(
@@ -712,38 +824,37 @@ function formatPrbRanges(indices: number[]): string {
   return ranges.join(', ');
 }
 
+/**
+ * Severity from power only (audit fix 2). Uses the worse of channel-average desense and the
+ * desense inside the overlapped part of the channel (audit fix 6).
+ */
+export function classifySeverityByDesense(effectiveDesenseDb: number, settings: AnalysisSettings): Severity {
+  const { criticalDesenseDb, highDesenseDb, mediumDesenseDb } = settings.severityThresholds;
+  if (effectiveDesenseDb >= criticalDesenseDb) return 'CRITICAL';
+  if (effectiveDesenseDb >= highDesenseDb) return 'HIGH';
+  if (effectiveDesenseDb >= mediumDesenseDb) return 'MEDIUM';
+  return 'LOW';
+}
+
 function classifySeverity(
   overlapMHz: number,
-  desenseDb: number,
-  couplingPath: CouplingPath,
-  product: Product,
+  effectiveDesenseDb: number,
   isSelfTdd: boolean,
+  isTddSyncSuppressed: boolean,
   settings: AnalysisSettings
 ): Severity {
-  if (isSelfTdd) return 'INFO';
+  if (isSelfTdd || isTddSyncSuppressed) return 'INFO';
   if (overlapMHz <= 0) return 'NEAR_MISS';
+  return classifySeverityByDesense(effectiveDesenseDb, settings);
+}
 
-  const { criticalDesenseDb, highDesenseDb, mediumDesenseDb } = settings.severityThresholds;
-
-  if (
-    desenseDb >= criticalDesenseDb ||
-    (couplingPath === 'SHARED_PATH' && product.order <= 5 && overlapMHz > 0)
-  ) {
-    return 'CRITICAL';
-  }
-  if (
-    (desenseDb >= highDesenseDb && desenseDb < criticalDesenseDb) ||
-    (couplingPath === 'SHARED_PATH' && product.order >= 7 && product.order <= 9)
-  ) {
-    return 'HIGH';
-  }
-  if (
-    (desenseDb >= mediumDesenseDb && desenseDb < highDesenseDb) ||
-    (product.type === 'HARMONIC' && product.order >= 2 && product.order <= 3)
-  ) {
-    return 'MEDIUM';
-  }
-  return 'LOW';
+/** Power-independent risk badges (audit fix 2): kept visible but no longer drive severity. */
+export function structuralRisksFor(product: Product, couplingPath: CouplingPath, overlapMHz: number): StructuralRisk[] {
+  const r: StructuralRisk[] = [];
+  if (overlapMHz <= 0) return r;
+  if (couplingPath === 'SHARED_PATH' && product.order <= 5) r.push('SHARED_PATH_LOW_ORDER');
+  if (product.type === 'HARMONIC' && product.order <= 3) r.push('LOW_ORDER_HARMONIC');
+  return r;
 }
 
 function buildMitigations(
@@ -802,11 +913,13 @@ export function analyzeSite(
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const carrierMap = new Map<string, Carrier>(carriers.map((c) => [c.id, c]));
 
+  const warnings: string[] = [];
   const { aggressors, victims } = buildAggressorsAndVictims(
     carriers,
     customVictims,
     customBands,
-    settings
+    settings,
+    warnings
   );
 
   const { products, capped } = generateProducts(aggressors, settings);
@@ -844,36 +957,63 @@ export function analyzeSite(
         victim.carrierId !== undefined &&
         product.terms.every((t) => t.carrierId === victim.carrierId);
 
+      // Audit fix 5: a product needs every term transmitting at once. With a TDD term it only exists
+      // in that carrier's DL slots, so a frame-synchronised TDD victim is not receiving then.
+      const isTddSyncSuppressed =
+        settings.tddSynchronized && victim.duplex === 'TDD' && hasTddAggressor && !isSelfTdd;
+
       // Evaluate primary conducted / antenna-coupled scenario
       const evalScenario = (isExternal: boolean) => {
-        const coupling = isExternal
-          ? { couplingPath: 'EXTERNAL_PIM' as CouplingPath, isolationDb: 0 }
-          : determineCouplingPath(termCarriers, victim, pathRelations, settings);
-
-        const { pGenDbm, isActiveSource } = computeProductPowerDbm(
-          product,
-          carrierMap,
-          settings,
-          isExternal
-        );
+        let coupling: { couplingPath: CouplingPath; isolationDb: number };
+        let pGenDbm: number;
+        let generationGroup: string | undefined;
+        let formedInsideActiveUnit = false;
+        if (isExternal) {
+          coupling = { couplingPath: 'EXTERNAL_PIM', isolationDb: 0 };
+          pGenDbm = computeProductPowerDbm(product, carrierMap, settings, true).pGenDbm;
+        } else {
+          const gp = evaluateGenerationPoints(
+            product,
+            termCarriers,
+            victim,
+            carrierMap,
+            pathRelations,
+            settings
+          );
+          coupling = { couplingPath: gp.couplingPath, isolationDb: gp.isolationDb };
+          pGenDbm = gp.pGenDbm;
+          generationGroup = gp.generationGroup || undefined;
+          formedInsideActiveUnit = gp.formedInsideActiveUnit;
+        }
 
         const effectiveOverlap = overlapMHz > 0 ? overlapMHz : Math.min(product.span, victim.bw);
         const overlapRatio = Math.max(effectiveOverlap / Math.max(product.span, 1e-6), 1e-9);
         const bwScaleDb = 10 * Math.log10(overlapRatio);
         const pInDbm = overlapMHz > 0 ? pGenDbm - coupling.isolationDb + bwScaleDb : -Infinity;
         const desenseDb = overlapMHz > 0 ? computeDesenseDb(pInDbm, victim.noiseFloorDbm) : 0;
+        // Audit fix 6: desense inside the overlapped part only (noise floor scaled to the overlap BW)
+        const overlapNoiseFloorDbm =
+          victim.noiseFloorDbm + 10 * Math.log10(Math.max(overlapMHz, 1e-6) / Math.max(victim.bw, 1e-6));
+        const peakDesenseDb = overlapMHz > 0 ? computeDesenseDb(pInDbm, overlapNoiseFloorDbm) : 0;
 
-        // 3GPP co-location spurious cap for active equipment (Section 5.5)
+        // Audit fix 4: 3GPP co-location limit. It applies to emissions of an active unit at its own
+        // antenna connector, so only when the product forms inside one active unit. The level at the
+        // victim is that limit minus the actual isolation (3GPP assumes 30 dB coupling).
         let pimAtGenCompliantDbm: number | undefined;
         let pimInVictimCompliantDbm: number | undefined;
         let desenseCompliantDb: number | undefined;
-        if (isActiveSource && overlapMHz > 0) {
-          // -96 dBm / 100 kHz scaled to overlap bandwidth (MHz -> 100 kHz units = overlapMHz * 10)
-          const capInOverlap =
+        const colocNotes: string[] = [];
+        if (!isExternal && formedInsideActiveUnit && overlapMHz > 0) {
+          const limitAtConnector =
             settings.activeColocLimitDbmPer100kHz + 10 * Math.log10(Math.max(overlapMHz * 10, 1e-6));
-          pimAtGenCompliantDbm = Math.min(pGenDbm, capInOverlap + coupling.isolationDb);
-          pimInVictimCompliantDbm = Math.min(pInDbm, capInOverlap);
+          pimAtGenCompliantDbm = limitAtConnector;
+          pimInVictimCompliantDbm = limitAtConnector - coupling.isolationDb;
           desenseCompliantDb = computeDesenseDb(pimInVictimCompliantDbm, victim.noiseFloorDbm);
+          if (coupling.isolationDb < settings.colocAssumedCouplingDb) {
+            colocNotes.push(
+              `Isolation ${coupling.isolationDb} dB is below the ${settings.colocAssumedCouplingDb} dB coupling loss assumed by the 3GPP co-location limit: compliant equipment does not guarantee protection here.`
+            );
+          }
         }
 
         const prb =
@@ -881,14 +1021,23 @@ export function analyzeSite(
 
         const severity = classifySeverity(
           overlapMHz,
-          desenseDb,
-          coupling.couplingPath,
-          product,
+          Math.max(desenseDb, peakDesenseDb),
           isSelfTdd,
+          isTddSyncSuppressed,
           settings
         );
 
-        const notes: string[] = [];
+        const notes: string[] = [...colocNotes];
+        if (isTddSyncSuppressed) {
+          notes.push(
+            'TDD networks marked as frame-synchronised: this product exists only in DL slots, when the TDD victim is not receiving. Shown as INFO.'
+          );
+        }
+        if (!isExternal && generationGroup && termCarriers.some((c) => c.pathGroup !== generationGroup)) {
+          notes.push(
+            `Worst-case generation point: path group "${generationGroup}". Carriers from other paths are reduced by the isolation between paths.`
+          );
+        }
         if (isSelfTdd) {
           notes.push('Self-product on TDD carrier: applies only if UL and DL overlap in time (not normally).');
         }
@@ -904,7 +1053,7 @@ export function analyzeSite(
           const ratioPct = Math.round(((tddAg?.tddDlRatio ?? 0.75) * 100));
           notes.push(`Aggressor is TDD: product present only during its DL slots (DL ratio ${ratioPct}%).`);
         }
-        if (hasTddAggressor && victim.duplex === 'TDD' && !isSelfTdd) {
+        if (hasTddAggressor && victim.duplex === 'TDD' && !isSelfTdd && !isTddSyncSuppressed) {
           notes.push(
             'If both TDD networks are frame-synchronised, DL and UL slots align and impact is reduced.'
           );
@@ -941,7 +1090,11 @@ export function analyzeSite(
           pimInVictimCompliantDbm,
           noiseFloorDbm: victim.noiseFloorDbm,
           desenseDb,
+          peakDesenseDb,
           desenseCompliantDb,
+          generationGroup,
+          structuralRisks: structuralRisksFor(product, coupling.couplingPath, overlapMHz),
+          isTddSyncSuppressed,
           prb,
           severity,
           isExternalScenario: isExternal,
@@ -965,6 +1118,7 @@ export function analyzeSite(
         settings.includeExternalPimScenario &&
         overlapMHz > 0 &&
         !isSelfTdd &&
+        !isTddSyncSuppressed &&
         hasOutdoorAggressor &&
         victim.systemType &&
         isOutdoorAntennaOrAau(victim.systemType) &&
@@ -988,7 +1142,9 @@ export function analyzeSite(
   hits.sort((a, b) => {
     const r = sevRank[a.severity] - sevRank[b.severity];
     if (r !== 0) return r;
-    if (Math.abs(b.desenseDb - a.desenseDb) > 1e-4) return b.desenseDb - a.desenseDb;
+    const ea = Math.max(a.desenseDb, a.peakDesenseDb);
+    const eb = Math.max(b.desenseDb, b.peakDesenseDb);
+    if (Math.abs(eb - ea) > 1e-4) return eb - ea;
     return a.product.order - b.product.order;
   });
 
@@ -1006,17 +1162,15 @@ export function analyzeSite(
   };
   let totalHits = 0;
   let nearMissCount = 0;
-  let worstDesenseDb = 0;
-  let worstDesenseVictim = 'None';
+  let worstSingleHitDesenseDb = 0;
   let worstHitId: string | null = null;
 
   for (const h of hits) {
     countsBySeverity[h.severity]++;
-    if (h.overlapMHz > 0 && !h.isSelfTdd) {
+    if (h.overlapMHz > 0 && !h.isSelfTdd && !h.isTddSyncSuppressed) {
       totalHits++;
-      if (h.desenseDb > worstDesenseDb) {
-        worstDesenseDb = h.desenseDb;
-        worstDesenseVictim = h.victimName;
+      if (h.desenseDb > worstSingleHitDesenseDb) {
+        worstSingleHitDesenseDb = h.desenseDb;
         worstHitId = h.id;
       }
     } else if (h.severity === 'NEAR_MISS') {
@@ -1024,9 +1178,20 @@ export function analyzeSite(
     }
   }
 
+  // Audit fix 3: all products landing in one receive channel add up in power
+  const victimAggregates = computeVictimAggregates(victims, hits, prbImpacts, settings);
+  let worstDesenseDb = 0;
+  let worstDesenseVictim = 'None';
+  for (const va of victimAggregates) {
+    if (va.worstDesenseDb > worstDesenseDb) {
+      worstDesenseDb = va.worstDesenseDb;
+      worstDesenseVictim = va.victimName;
+    }
+  }
+
   // Top 10 risks plain-language explanation (Section 6.1)
   const topRisks = hits
-    .filter((h) => h.overlapMHz > 0 && !h.isSelfTdd)
+    .filter((h) => h.overlapMHz > 0 && !h.isSelfTdd && !h.isTddSyncSuppressed)
     .slice(0, 10)
     .map((h) => {
       const kind =
@@ -1099,11 +1264,56 @@ export function analyzeSite(
       worstDesenseDb,
       worstDesenseVictim,
       worstHitId,
+      worstSingleHitDesenseDb,
       computeTimeMs: Math.round(t1 - t0),
     },
     topRisks,
     usedReferenceIds: Array.from(usedRefSet),
+    victimAggregates,
+    warnings,
   };
+}
+
+function computeVictimAggregates(
+  victims: VictimWindow[],
+  hits: Hit[],
+  prbImpacts: PrbImpact[],
+  settings: AnalysisSettings
+): VictimAggregate[] {
+  const out: VictimAggregate[] = [];
+  for (const v of victims) {
+    const relevant = hits.filter(
+      (h) => h.victimId === v.id && h.overlapMHz > 0 && !h.isSelfTdd && !h.isTddSyncSuppressed
+    );
+    if (relevant.length === 0) continue;
+    const sumMw = (list: Hit[]) =>
+      list.reduce((acc, h) => acc + (Number.isFinite(h.pimInVictimDbm) ? Math.pow(10, h.pimInVictimDbm / 10) : 0), 0);
+    const conducted = relevant.filter((h) => !h.isExternalScenario);
+    const external = relevant.filter((h) => h.isExternalScenario);
+    const cMw = sumMw(conducted);
+    const eMw = sumMw(external);
+    const totalInterferenceDbm = cMw > 0 ? 10 * Math.log10(cMw) : -Infinity;
+    const aggregateDesenseDb = cMw > 0 ? computeDesenseDb(totalInterferenceDbm, v.noiseFloorDbm) : 0;
+    const externalAggregateDesenseDb =
+      eMw > 0 ? computeDesenseDb(10 * Math.log10(eMw), v.noiseFloorDbm) : 0;
+    // Narrow hits in wide channels: include the worst PRB from the summed per-PRB view (fix 6)
+    const prbWorst = prbImpacts.find((p) => p.victimId === v.id)?.worstIoTDb ?? 0;
+    const peakWorst = Math.max(0, ...relevant.map((h) => h.peakDesenseDb));
+    const worstDesenseDb = Math.max(aggregateDesenseDb, externalAggregateDesenseDb);
+    out.push({
+      victimId: v.id,
+      victimName: v.name,
+      hitCount: relevant.length,
+      totalInterferenceDbm,
+      aggregateDesenseDb,
+      externalAggregateDesenseDb,
+      worstDesenseDb,
+      noiseFloorDbm: v.noiseFloorDbm,
+      severity: classifySeverityByDesense(Math.max(worstDesenseDb, prbWorst, peakWorst), settings),
+    });
+  }
+  out.sort((a, b) => b.worstDesenseDb - a.worstDesenseDb);
+  return out;
 }
 
 function computeVictimPrbImpacts(victims: VictimWindow[], hits: Hit[]): PrbImpact[] {
@@ -1135,7 +1345,12 @@ function computeVictimPrbImpacts(victims: VictimWindow[], hits: Hit[]): PrbImpac
     // Better: sum non-external hits for the conducted path, or take the worst per-PRB across conducted + external.
     // Standard engineering practice: sum all primary (non-external, non-self-TDD) hitting products.
     const victimHits = hits.filter(
-      (h) => h.victimId === victim.id && h.overlapMHz > 0 && !h.isSelfTdd && !h.isExternalScenario
+      (h) =>
+        h.victimId === victim.id &&
+        h.overlapMHz > 0 &&
+        !h.isSelfTdd &&
+        !h.isExternalScenario &&
+        !h.isTddSyncSuppressed
     );
 
     for (const h of victimHits) {
@@ -1201,14 +1416,13 @@ function computeVictimPrbImpacts(victims: VictimWindow[], hits: Hit[]): PrbImpac
       }
     }
 
-    const edgeWidth = c.tech === 'LTE' ? 2 : (c.pucchEdgePrbs ?? 4);
+    const edgeWidth = c.pucchEdgePrbs ?? (c.tech === 'LTE' ? 2 : 4);
     const pucchFlag = affectedIndices.some((k) => k < edgeWidth || k >= nrb - edgeWidth);
 
     let prachFlag = false;
-    if (c.prachFrequencyOffset !== undefined && Number.isFinite(c.prachFrequencyOffset)) {
-      const pStart = c.prachFrequencyOffset;
-      const pEnd = pStart + 5; // 6 PRB PRACH occasion typical
-      prachFlag = affectedIndices.some((k) => k >= pStart && k <= pEnd);
+    const prachRange = getPrachPrbRange(c);
+    if (prachRange) {
+      prachFlag = affectedIndices.some((k) => k >= prachRange.start && k <= prachRange.end);
     }
 
     const affectedRanges = formatPrbRanges(affectedIndices);
@@ -1262,6 +1476,18 @@ function computeVictimPrbImpacts(victims: VictimWindow[], hits: Hit[]): PrbImpac
 }
 
 /**
+ * Channel raster used by the optimizer: GSM / UMTS 200 kHz, LTE 100 kHz,
+ * NR 100 kHz below 3 GHz (most FR1 FDD bands), 15 kHz from 3 to 24.25 GHz, 60 kHz in FR2.
+ */
+export function getChannelRasterMHz(tech: Carrier['tech'], centreMHz: number): number {
+  if (tech === 'GSM' || tech === 'UMTS') return 0.2;
+  if (tech === 'LTE') return 0.1;
+  if (centreMHz >= 24250) return 0.06;
+  if (centreMHz >= 3000) return 0.015;
+  return 0.1;
+}
+
+/**
  * Carrier Placement Optimizer (Section 6.5)
  * Sweeps a chosen carrier's centre frequency across its valid band range.
  */
@@ -1279,14 +1505,25 @@ export function sweepCarrierFrequency(
   const band = findBandById(target.bandId, customBands);
   if (!band) return null;
 
-  const minCentreMHz = roundToHzMHz(band.dlLow + target.bandwidth / 2);
-  const maxCentreMHz = roundToHzMHz(band.dlHigh - target.bandwidth / 2);
+  // Audit fix 8: snap every candidate centre to the channel raster, inside the band
+  const raster = getChannelRasterMHz(target.tech, (band.dlLow + band.dlHigh) / 2);
+  const snapUp = (f: number) => roundToHzMHz(Math.ceil(f / raster - 1e-9) * raster);
+  const snapDown = (f: number) => roundToHzMHz(Math.floor(f / raster + 1e-9) * raster);
+  const minCentreMHz = snapUp(band.dlLow + target.bandwidth / 2);
+  const maxCentreMHz = snapDown(band.dlHigh - target.bandwidth / 2);
   if (maxCentreMHz < minCentreMHz) return null;
 
-  const safeStep = Math.max(0.05, stepMHz);
+  const safeStep = Math.max(raster, stepMHz);
   // Keep sweep responsive (cap at ~250 steps if band is huge like n77 900 MHz with 0.1 MHz step)
   const rawSteps = Math.floor((maxCentreMHz - minCentreMHz) / safeStep) + 1;
-  const effectiveStep = rawSteps > 250 ? roundToHzMHz((maxCentreMHz - minCentreMHz) / 250) : safeStep;
+  const wantedStep = rawSteps > 250 ? (maxCentreMHz - minCentreMHz) / 250 : safeStep;
+  // Step is a whole number of raster points
+  const effectiveStep = roundToHzMHz(Math.max(1, Math.round(wantedStep / raster)) * raster);
+  // Keep a manually entered UL centre by preserving its DL-UL offset
+  const manualUlOffset =
+    target.ulCentre !== undefined && Number.isFinite(target.ulCentre)
+      ? target.dlCentre - target.ulCentre
+      : undefined;
 
   const points: OptimizerPoint[] = [];
   const optSettings: AnalysisSettings = {
@@ -1300,9 +1537,13 @@ export function sweepCarrierFrequency(
     const modifiedCarriers = carriers.map((c) => {
       if (c.id !== targetCarrierId) return c;
       const ulCentre =
-        band.duplex === 'FDD' && band.duplexSpacing !== undefined
-          ? roundToHzMHz(clampedF - band.duplexSpacing)
-          : undefined;
+        band.duplex !== 'FDD'
+          ? c.ulCentre
+          : manualUlOffset !== undefined
+            ? roundToHzMHz(clampedF - manualUlOffset)
+            : band.duplexSpacing !== undefined
+              ? roundToHzMHz(clampedF - band.duplexSpacing)
+              : undefined;
       return {
         ...c,
         dlCentre: clampedF,
@@ -1368,6 +1609,20 @@ export function sweepCarrierFrequency(
     points,
     cleanWindows,
   };
+}
+
+/**
+ * PRACH location on the carrier PRB grid (audit fix 8).
+ * LTE: prach-FrequencyOffset counts from carrier PRB 0, PRACH is 6 PRBs.
+ * NR: msg1-FrequencyStart counts from the start of the initial UL BWP, and the PRACH width in
+ * PUSCH PRBs depends on preamble format and SCS (12 for short formats at equal SCS, 6 or 3 for
+ * long formats at 15 / 30 kHz PUSCH). Default 12, editable per carrier.
+ */
+export function getPrachPrbRange(c: Carrier): { start: number; end: number } | null {
+  if (c.prachFrequencyOffset === undefined || !Number.isFinite(c.prachFrequencyOffset)) return null;
+  const width = Math.max(1, Math.floor(c.prachPrbCount ?? (c.tech === 'LTE' ? 6 : 12)));
+  const start = c.prachFrequencyOffset + (c.tech === 'NR' ? c.bwpStartPrb ?? 0 : 0);
+  return { start, end: start + width - 1 };
 }
 
 export function formatCouplingLabel(path: CouplingPath): string {

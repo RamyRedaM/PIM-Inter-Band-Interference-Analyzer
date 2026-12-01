@@ -1041,6 +1041,42 @@ export const CarrierTable: React.FC<CarrierTableProps> = ({
                               />
                             </div>
 
+                            <div>
+                              <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                                PRACH Width (PRB)
+                              </label>
+                              <input
+                                type="number"
+                                min="1"
+                                max="24"
+                                value={c.prachPrbCount ?? (c.tech === 'LTE' ? 6 : 12)}
+                                onChange={(e) => {
+                                  const val = parseInt(e.target.value, 10);
+                                  updateCarrier(c.id, { prachPrbCount: Number.isFinite(val) ? val : undefined });
+                                }}
+                                className="w-full font-mono tabular-nums bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-700 rounded px-2 py-1"
+                              />
+                            </div>
+
+                            {c.tech === 'NR' && (
+                              <div>
+                                <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                                  UL BWP Start (PRB)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  placeholder="0"
+                                  value={c.bwpStartPrb ?? ''}
+                                  onChange={(e) => {
+                                    const val = parseInt(e.target.value, 10);
+                                    updateCarrier(c.id, { bwpStartPrb: Number.isFinite(val) ? val : undefined });
+                                  }}
+                                  className="w-full font-mono tabular-nums bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-700 rounded px-2 py-1"
+                                />
+                              </div>
+                            )}
+
                             {band?.duplex === 'TDD' ? (
                               <div>
                                 <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
@@ -1148,6 +1184,42 @@ export const CarrierTable: React.FC<CarrierTableProps> = ({
                     </div>
                   </div>
                 </label>
+                <div className="flex items-center gap-1 shrink-0 text-[10px] text-slate-500 dark:text-slate-400">
+                  <span title="Receiver noise figure (blank = settings default)">NF</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    placeholder="def"
+                    value={v.nfDb ?? ''}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      onChangeCustomVictims(
+                        customVictims.map((item) =>
+                          item.id === v.id ? { ...item, nfDb: Number.isFinite(val) ? val : undefined } : item
+                        )
+                      );
+                    }}
+                    className="w-12 font-mono tabular-nums bg-transparent border border-slate-200 dark:border-slate-700 rounded px-1 py-0.5"
+                  />
+                  <span title="Isolation from site transmitters (blank = settings default)">Iso</span>
+                  <input
+                    type="number"
+                    step="1"
+                    placeholder="def"
+                    value={v.isolationDb ?? ''}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      onChangeCustomVictims(
+                        customVictims.map((item) =>
+                          item.id === v.id
+                            ? { ...item, isolationDb: Number.isFinite(val) ? val : undefined }
+                            : item
+                        )
+                      );
+                    }}
+                    className="w-12 font-mono tabular-nums bg-transparent border border-slate-200 dark:border-slate-700 rounded px-1 py-0.5"
+                  />
+                </div>
                 {!v.isBuiltIn && (
                   <button
                     type="button"
