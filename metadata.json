@@ -1,0 +1,6 @@
+{
+  "name": "PIM & Inter-Band Interference Analyzer",
+  "description": "RF engineering tool to calculate passive intermodulation (PIM), harmonics, PRB impact, and uplink desensitization across 3G UMTS, 4G LTE, and 5G NR multi-carrier sites.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
