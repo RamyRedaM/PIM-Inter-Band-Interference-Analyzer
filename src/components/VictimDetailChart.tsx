@@ -69,19 +69,33 @@ export const VictimDetailChart: React.FC<VictimDetailChartProps> = ({
     );
   }, [result.hits, victim]);
 
+  // Y axis fitted to both the noise floor and the actual interference levels, so the chart is never
+  // empty when interference sits far below thermal. Bars rise from the axis floor; clean PRBs have no bar.
+  const perPrbAxis = useMemo(() => {
+    if (!prbImpact) return { lo: -140, hi: -100 };
+    const finite = prbImpact.perPrbInterferenceDbm.filter((v) => Number.isFinite(v));
+    const nf = prbImpact.perPrbNoiseFloorDbm;
+    const minV = finite.length ? Math.min(...finite) : nf - 15;
+    const maxV = finite.length ? Math.max(...finite) : nf;
+    const lo = Math.floor(Math.min(nf - 15, minV - 5) / 5) * 5;
+    const hi = Math.ceil(Math.max(nf + 5, maxV + 3) / 5) * 5;
+    return { lo, hi };
+  }, [prbImpact]);
+
   const perPrbChartData = useMemo(() => {
     if (!prbImpact) return [];
-    const floorDisplay = Math.floor(prbImpact.perPrbNoiseFloorDbm - 15);
     return Array.from({ length: prbImpact.nrb }, (_, k) => {
       const intDbm = prbImpact.perPrbInterferenceDbm[k];
+      const clean = !Number.isFinite(intDbm);
       return {
         prb: k,
-        interferenceDbm: Number.isFinite(intDbm) ? Number(intDbm.toFixed(2)) : floorDisplay,
-        isClean: !Number.isFinite(intDbm),
+        interferenceDbm: clean ? null : Number(intDbm.toFixed(2)),
+        range: clean ? null : [perPrbAxis.lo, Number(intDbm.toFixed(2))],
+        isClean: clean,
         iotDb: Number(prbImpact.perPrbIoTDb[k].toFixed(2)),
       };
     });
-  }, [prbImpact]);
+  }, [prbImpact, perPrbAxis]);
 
   if (!victim) {
     return (
@@ -601,7 +615,8 @@ export const VictimDetailChart: React.FC<VictimDetailChartProps> = ({
                   label={{ value: 'PRB Index', position: 'insideBottomRight', offset: -2, fontSize: 10, fill: '#94a3b8' }}
                 />
                 <YAxis
-                  domain={[Math.floor(prbImpact.perPrbNoiseFloorDbm - 15), 'auto']}
+                  domain={[perPrbAxis.lo, perPrbAxis.hi]}
+                  allowDataOverflow
                   tick={{ fontSize: 10, fill: '#94a3b8' }}
                   unit=" dBm"
                 />
@@ -613,9 +628,16 @@ export const VictimDetailChart: React.FC<VictimDetailChartProps> = ({
                     fontFamily: 'IBM Plex Mono, monospace',
                     color: '#f1f5f9',
                   }}
-                  formatter={(value: unknown, _name: unknown, props: { payload?: { isClean?: boolean; iotDb?: number } }) => {
+                  formatter={(
+                    _value: unknown,
+                    _name: unknown,
+                    props: { payload?: { isClean?: boolean; iotDb?: number; interferenceDbm?: number | null } }
+                  ) => {
                     if (props.payload?.isClean) return ['Clean (no IM)', 'Interference'];
-                    return [`${value} dBm/PRB (IoT ${props.payload?.iotDb ?? 0} dB)`, 'Interference'];
+                    return [
+                      `${props.payload?.interferenceDbm} dBm/PRB (IoT ${props.payload?.iotDb ?? 0} dB)`,
+                      'Interference',
+                    ];
                   }}
                   labelFormatter={(l) => `PRB #${l}`}
                 />
@@ -630,7 +652,7 @@ export const VictimDetailChart: React.FC<VictimDetailChartProps> = ({
                     position: 'insideTopRight',
                   }}
                 />
-                <Bar dataKey="interferenceDbm" fill="#ef4444" isAnimationActive={false} />
+                <Bar dataKey="range" fill="#ef4444" isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
