@@ -52,6 +52,7 @@ export function buildHitsCsvString(hits: Hit[]): string {
     'Generation Path Group',
     'Structural Risks',
     '3GPP Limit P_in (dBm)',
+    'GSM ARFCNs Hit',
     'External Scenario',
     'Notes',
   ];
@@ -90,6 +91,7 @@ export function buildHitsCsvString(hits: Hit[]): string {
     h.generationGroup ?? '',
     (h.structuralRisks ?? []).join(';'),
     h.pimInVictimCompliantDbm !== undefined ? h.pimInVictimCompliantDbm.toFixed(2) : '',
+    (h.gsmChannelsHit ?? []).join(';'),
     h.isExternalScenario ? 'Yes' : 'No',
     h.notes.join(' | '),
   ]);

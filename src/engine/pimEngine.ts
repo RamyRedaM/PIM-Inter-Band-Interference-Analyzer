@@ -176,20 +176,39 @@ export function buildAggressorsAndVictims(
       } else {
         const ulCentre = getCarrierUlCentre(c, band);
         const ulBw = c.ulBandwidth ?? c.bandwidth;
-        // A derived UL channel outside the band's UL range means the carrier sits in a DL-only
-        // part of the band (for example B66 2180-2200 MHz). It has no UL receiver to protect.
-        const ulIsDerived = c.ulCentre === undefined || !Number.isFinite(c.ulCentre);
-        if (
+        // A UL channel equal to DL minus the band's duplex spacing is derived, even when the
+        // carrier table has stored it. A derived UL outside the band's UL range means the carrier
+        // sits in a DL-only part of the band (for example B66 2180-2200 MHz): no UL receiver.
+        const derivedUl =
+          band?.duplexSpacing !== undefined ? c.dlCentre - band.duplexSpacing : undefined;
+        const ulIsDerived =
+          c.ulCentre === undefined ||
+          !Number.isFinite(c.ulCentre) ||
+          (derivedUl !== undefined && Math.abs(c.ulCentre - derivedUl) < 1e-3);
+        const ulOutsideBand =
           ulCentre !== undefined &&
-          ulIsDerived &&
           band?.ulLow !== undefined &&
           band?.ulHigh !== undefined &&
-          (ulCentre - ulBw / 2 < band.ulLow - 1e-6 || ulCentre + ulBw / 2 > band.ulHigh + 1e-6)
-        ) {
+          (ulCentre - ulBw / 2 < band.ulLow - 1e-6 || ulCentre + ulBw / 2 > band.ulHigh + 1e-6);
+        if (ulOutsideBand && !ulIsDerived) {
+          // Manually entered UL outside the band: keep it as a victim, but say so
           warnings.push(
-            `${c.label}: derived UL channel ${roundToHzMHz(ulCentre - ulBw / 2)}-${roundToHzMHz(
-              ulCentre + ulBw / 2
-            )} MHz falls outside ${band.id} UL (${band.ulLow}-${band.ulHigh} MHz). The carrier is treated as DL-only (no UL victim). Enter a UL centre manually if this is wrong.`
+            `${c.label}: manually entered UL channel ${roundToHzMHz(ulCentre! - ulBw / 2)}-${roundToHzMHz(
+              ulCentre! + ulBw / 2
+            )} MHz is outside ${band!.id} UL (${band!.ulLow}-${band!.ulHigh} MHz). It is still analysed as a victim.`
+          );
+        }
+        if (c.tech === 'GSM' && c.gsmChannels?.length) {
+          const bad = c.gsmChannels.filter((n) => gsmArfcnToUlMHz(n, band) === undefined);
+          if (bad.length) {
+            warnings.push(`${c.label}: GSM ARFCN ${bad.join(', ')} not valid in ${c.bandId}; ignored.`);
+          }
+        }
+        if (ulOutsideBand && ulIsDerived) {
+          warnings.push(
+            `${c.label}: derived UL channel ${roundToHzMHz(ulCentre! - ulBw / 2)}-${roundToHzMHz(
+              ulCentre! + ulBw / 2
+            )} MHz falls outside ${band!.id} UL (${band!.ulLow}-${band!.ulHigh} MHz). The carrier is treated as DL-only (no UL victim). Enter a different UL centre manually if this is wrong.`
           );
         } else if (ulCentre !== undefined) {
           const low = roundToHzMHz(ulCentre - ulBw / 2);
@@ -1018,6 +1037,15 @@ export function analyzeSite(
 
         const prb =
           overlapMHz > 0 ? computeHitPrbDetails(product.low, product.high, victim) : undefined;
+        const gsmHit =
+          overlapMHz > 0 && victim.carrier
+            ? gsmChannelsHitBy(
+                Math.max(product.low, victim.low),
+                Math.min(product.high, victim.high),
+                victim.carrier,
+                findBandById(victim.carrier.bandId, customBands)
+              )
+            : [];
 
         const severity = classifySeverity(
           overlapMHz,
@@ -1028,6 +1056,9 @@ export function analyzeSite(
         );
 
         const notes: string[] = [...colocNotes];
+        if (gsmHit.length) {
+          notes.push(`GSM UL channels hit (ARFCN): ${gsmHit.join(', ')}.`);
+        }
         if (isTddSyncSuppressed) {
           notes.push(
             'TDD networks marked as frame-synchronised: this product exists only in DL slots, when the TDD victim is not receiving. Shown as INFO.'
@@ -1095,6 +1126,7 @@ export function analyzeSite(
           generationGroup,
           structuralRisks: structuralRisksFor(product, coupling.couplingPath, overlapMHz),
           isTddSyncSuppressed,
+          gsmChannelsHit: gsmHit.length ? gsmHit : undefined,
           prb,
           severity,
           isExternalScenario: isExternal,
@@ -1609,6 +1641,60 @@ export function sweepCarrierFrequency(
     points,
     cleanWindows,
   };
+}
+
+/**
+ * A hit that really lands in a receiver that is listening: overlap in frequency, not the
+ * carrier's own TDD slots, and not removed by TDD synchronisation. Every screen uses this
+ * so counts and charts agree with the engine summary.
+ */
+export function isActiveHit(h: Hit): boolean {
+  return h.overlapMHz > 0 && !h.isSelfTdd && !h.isTddSyncSuppressed;
+}
+
+/** Active hit through a conducted / antenna path (excludes the external near-field scenario). */
+export function isConductedActiveHit(h: Hit): boolean {
+  return isActiveHit(h) && !h.isExternalScenario;
+}
+
+/**
+ * GSM ARFCN to UL channel centre (TS 45.005 clause 2), chosen by the band the carrier is in.
+ * Returns undefined when the ARFCN is not valid for that band.
+ */
+export function gsmArfcnToUlMHz(arfcn: number, band: BandDef | undefined): number | undefined {
+  if (!Number.isInteger(arfcn) || !band || band.ulLow === undefined) return undefined;
+  const ul = band.ulLow;
+  // GSM 850: ARFCN 128-251
+  if (ul >= 820 && ul < 830) {
+    return arfcn >= 128 && arfcn <= 251 ? roundToHzMHz(824.2 + 0.2 * (arfcn - 128)) : undefined;
+  }
+  // P-GSM / E-GSM 900: ARFCN 0-124, 975-1023
+  if (ul >= 876 && ul < 900) {
+    if (arfcn >= 0 && arfcn <= 124) return roundToHzMHz(890 + 0.2 * arfcn);
+    if (arfcn >= 975 && arfcn <= 1023) return roundToHzMHz(890 + 0.2 * (arfcn - 1024));
+    return undefined;
+  }
+  // DCS 1800: ARFCN 512-885
+  if (ul >= 1700 && ul < 1720) {
+    return arfcn >= 512 && arfcn <= 885 ? roundToHzMHz(1710.2 + 0.2 * (arfcn - 512)) : undefined;
+  }
+  // PCS 1900: ARFCN 512-810
+  if (ul >= 1845 && ul < 1855) {
+    return arfcn >= 512 && arfcn <= 810 ? roundToHzMHz(1850.2 + 0.2 * (arfcn - 512)) : undefined;
+  }
+  return undefined;
+}
+
+/** GSM ARFCNs whose 200 kHz UL channel overlaps [low, high] MHz. */
+export function gsmChannelsHitBy(low: number, high: number, carrier: Carrier | undefined, band: BandDef | undefined): number[] {
+  if (!carrier || carrier.tech !== 'GSM' || !carrier.gsmChannels?.length) return [];
+  const out: number[] = [];
+  for (const n of carrier.gsmChannels) {
+    const f = gsmArfcnToUlMHz(n, band);
+    if (f === undefined) continue;
+    if (Math.min(high, f + 0.1) - Math.max(low, f - 0.1) > 1e-9) out.push(n);
+  }
+  return out;
 }
 
 /**

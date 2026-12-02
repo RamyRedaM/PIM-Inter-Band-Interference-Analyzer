@@ -33,7 +33,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const msg = event.data;
   try {
     if (msg.type === 'ANALYZE') {
-      self.postMessage({ type: 'PROGRESS', requestId: msg.requestId, progress: 25 });
+      self.postMessage({ type: 'PROGRESS', kind: msg.type, requestId: msg.requestId, progress: 25 });
       const result = analyzeSite(
         msg.carriers,
         msg.customVictims,
@@ -41,10 +41,10 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
         msg.pathRelations,
         msg.settings
       );
-      self.postMessage({ type: 'PROGRESS', requestId: msg.requestId, progress: 100 });
+      self.postMessage({ type: 'PROGRESS', kind: msg.type, requestId: msg.requestId, progress: 100 });
       self.postMessage({ type: 'ANALYZE_RESULT', requestId: msg.requestId, result });
     } else if (msg.type === 'OPTIMIZE') {
-      self.postMessage({ type: 'PROGRESS', requestId: msg.requestId, progress: 20 });
+      self.postMessage({ type: 'PROGRESS', kind: msg.type, requestId: msg.requestId, progress: 20 });
       const result = sweepCarrierFrequency(
         msg.targetCarrierId,
         msg.stepMHz,
@@ -54,13 +54,14 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
         msg.pathRelations,
         msg.settings
       );
-      self.postMessage({ type: 'PROGRESS', requestId: msg.requestId, progress: 100 });
+      self.postMessage({ type: 'PROGRESS', kind: msg.type, requestId: msg.requestId, progress: 100 });
       self.postMessage({ type: 'OPTIMIZE_RESULT', requestId: msg.requestId, result });
     }
   } catch (err: unknown) {
     self.postMessage({
       type: 'ERROR',
       requestId: msg.requestId,
+      kind: msg.type,
       error: err instanceof Error ? err.message : 'Calculation error in worker',
     });
   }

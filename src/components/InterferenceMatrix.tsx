@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { computeDesenseDb, isActiveHit } from '../engine/pimEngine';
 import { AnalysisResult, Severity } from '../data/types';
 import { SEVERITY_META } from './SeverityLabel';
 
@@ -36,11 +37,17 @@ export const InterferenceMatrix: React.FC<InterferenceMatrixProps> = ({
   onFilterByCell,
 }) => {
   const { rows, cellMap } = useMemo(() => {
+    const mw = (dbm: number) => (Number.isFinite(dbm) ? Math.pow(10, dbm / 10) : 0);
     const comboLabels = new Map<string, string>();
-    const map = new Map<string, { count: number; worst: Severity; maxDesense: number }>();
+    // Per cell: power-sum the products (conducted and external scenario separately) and show the
+    // worse of the two desense values, consistent with the per-channel totals.
+    const map = new Map<
+      string,
+      { count: number; worst: Severity; maxDesense: number; condMw: number; extMw: number; nf: number }
+    >();
 
     for (const h of result.hits) {
-      if (h.overlapMHz <= 0 || h.isSelfTdd) continue;
+      if (!isActiveHit(h)) continue;
       const comboKey = h.product.terms
         .map((t) => t.carrierId)
         .sort()
@@ -53,14 +60,26 @@ export const InterferenceMatrix: React.FC<InterferenceMatrixProps> = ({
       const cellKey = `${comboKey}::${h.victimId}`;
       const existing = map.get(cellKey);
       if (!existing) {
-        map.set(cellKey, { count: 1, worst: h.severity, maxDesense: h.desenseDb });
+        map.set(cellKey, {
+          count: 1,
+          worst: h.severity,
+          maxDesense: 0,
+          condMw: h.isExternalScenario ? 0 : mw(h.pimInVictimDbm),
+          extMw: h.isExternalScenario ? mw(h.pimInVictimDbm) : 0,
+          nf: h.noiseFloorDbm,
+        });
       } else {
+        if (h.isExternalScenario) existing.extMw += mw(h.pimInVictimDbm);
+        else existing.condMw += mw(h.pimInVictimDbm);
         existing.count += 1;
         if (SEV_RANK[h.severity] < SEV_RANK[existing.worst]) {
           existing.worst = h.severity;
         }
-        existing.maxDesense = Math.max(existing.maxDesense, h.desenseDb);
       }
+    }
+    for (const cell of map.values()) {
+      const d = (m: number) => (m > 0 ? computeDesenseDb(10 * Math.log10(m), cell.nf) : 0);
+      cell.maxDesense = Math.max(d(cell.condMw), d(cell.extMw));
     }
 
     const rowList = Array.from(comboLabels.entries()).map(([key, label]) => ({ key, label }));

@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { isConductedActiveHit } from '../engine/pimEngine';
 import {
   CartesianGrid,
   ReferenceLine,
@@ -26,7 +27,7 @@ export const PsdViewChart: React.FC<PsdViewChartProps> = ({
   customReferences,
   onNavigateToReferences,
 }) => {
-  const { aggPoints, hitPoints, thermalPsdDbmPerMHz } = useMemo(() => {
+  const { aggPoints, hitPoints, floors, yDomain } = useMemo(() => {
     const agg = carriers
       .filter((c) => c.enabled && c.isAggressor)
       .map((c) => ({
@@ -37,7 +38,7 @@ export const PsdViewChart: React.FC<PsdViewChartProps> = ({
       }));
 
     const hits = result.hits
-      .filter((h) => h.overlapMHz > 0 && !h.isSelfTdd && !h.isExternalScenario)
+      .filter((h) => isConductedActiveHit(h))
       .slice(0, 60)
       .map((h) => ({
         freq: h.product.centre,
@@ -53,15 +54,29 @@ export const PsdViewChart: React.FC<PsdViewChartProps> = ({
         desense: h.desenseDb.toFixed(2),
       }));
 
-    // Thermal noise PSD per MHz for typical NF = 3.5 dB: -174 + 60 + 3.5 = -110.5 dBm/MHz
-    const avgNf =
-      result.victims.length > 0
-        ? result.victims.reduce((acc, v) => acc + v.nfDb, 0) / result.victims.length
-        : 3.5;
-    const thermal = Number((-174 + 60 + avgNf).toFixed(2));
+    // Noise floor density per receive channel (dBm/MHz), from each channel's own noise floor
+    // (covers per-carrier NF and explicit custom-victim noise floors)
+    const floors = result.victims.map((v) => ({
+      low: v.low,
+      high: v.high,
+      name: v.name,
+      y: Number((v.noiseFloorDbm - 10 * Math.log10(Math.max(v.bw, 1e-6))).toFixed(2)),
+    }));
 
-    return { aggPoints: agg, hitPoints: hits, thermalPsdDbmPerMHz: thermal };
+    const allY = [
+      ...agg.map((a) => a.psd),
+      ...hits.map((h) => h.psd),
+      ...floors.map((f) => f.y),
+    ].filter((v) => Number.isFinite(v));
+    const yLo = allY.length ? Math.floor((Math.min(...allY) - 10) / 10) * 10 : -150;
+    const yHi = allY.length ? Math.ceil((Math.max(...allY) + 5) / 10) * 10 : 55;
+
+    return { aggPoints: agg, hitPoints: hits, floors, yDomain: [yLo, yHi] as [number, number] };
   }, [carriers, result]);
+  const floorRange =
+    floors.length > 0
+      ? `${Math.min(...floors.map((f) => f.y)).toFixed(1)} to ${Math.max(...floors.map((f) => f.y)).toFixed(1)}`
+      : '--';
 
   return (
     <div className="bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
@@ -83,8 +98,8 @@ export const PsdViewChart: React.FC<PsdViewChartProps> = ({
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" /> Hitting Product PSD at Victim
           </span>
-          <span className="text-cyan-600 dark:text-cyan-400">
-            Noise Floor: {thermalPsdDbmPerMHz} dBm/MHz
+          <span className="text-cyan-600 dark:text-cyan-400" title="Dashed segment over each receive channel">
+            Noise floor per channel: {floorRange} dBm/MHz
           </span>
         </div>
       </div>
@@ -106,7 +121,8 @@ export const PsdViewChart: React.FC<PsdViewChartProps> = ({
               dataKey="psd"
               name="PSD"
               unit=" dBm/MHz"
-              domain={[-150, 55]}
+              domain={yDomain}
+              allowDataOverflow
               tick={{ fontSize: 10, fill: '#94a3b8' }}
             />
             <ZAxis range={[55, 55]} />
@@ -124,17 +140,19 @@ export const PsdViewChart: React.FC<PsdViewChartProps> = ({
                 (payload?.[0]?.payload as { name?: string })?.name ?? ''
               }
             />
-            <ReferenceLine
-              y={thermalPsdDbmPerMHz}
-              stroke="#06b6d4"
-              strokeDasharray="5 5"
-              label={{
-                value: `Victim Thermal Floor (${thermalPsdDbmPerMHz} dBm/MHz)`,
-                fill: '#06b6d4',
-                fontSize: 10,
-                position: 'insideTopRight',
-              }}
-            />
+            {floors.map((f) => (
+              <ReferenceLine
+                key={`${f.name}-${f.low}`}
+                segment={[
+                  { x: f.low, y: f.y },
+                  { x: f.high, y: f.y },
+                ]}
+                stroke="#06b6d4"
+                strokeWidth={2}
+                strokeDasharray="5 3"
+                ifOverflow="extendDomain"
+              />
+            ))}
             <Scatter name="Aggressor Tx PSD" data={aggPoints} fill="#3b82f6" />
             <Scatter name="Product PSD at Victim" data={hitPoints} fill="#ef4444" />
           </ScatterChart>

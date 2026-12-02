@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { isActiveHit, isConductedActiveHit } from '../engine/pimEngine';
 import { Download, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   AnalysisResult,
@@ -187,7 +188,7 @@ export const OverviewSpectrumChart: React.FC<OverviewSpectrumChartProps> = ({
   const hitsByProduct = useMemo(() => {
     const m = new Map<string, Hit[]>();
     for (const h of result.hits) {
-      if (h.overlapMHz <= 0 || h.isSelfTdd) continue;
+      if (!isActiveHit(h)) continue;
       const arr = m.get(h.product.id) ?? [];
       arr.push(h);
       m.set(h.product.id, arr);
@@ -334,7 +335,7 @@ export const OverviewSpectrumChart: React.FC<OverviewSpectrumChartProps> = ({
   const overlapColumns = useMemo(() => {
     const cols: { low: number; high: number; hitId: string }[] = [];
     for (const h of result.hits) {
-      if (h.overlapMHz <= 0 || h.isSelfTdd || h.isExternalScenario) continue;
+      if (!isConductedActiveHit(h)) continue;
       const ovLow = Math.max(h.product.low, h.victimLow);
       const ovHigh = Math.min(h.product.high, h.victimHigh);
       if (ovHigh > domainMin && ovLow < domainMax) {

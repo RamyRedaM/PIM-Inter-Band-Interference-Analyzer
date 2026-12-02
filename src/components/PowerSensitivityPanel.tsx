@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { isConductedActiveHit } from '../engine/pimEngine';
 import { Check, RotateCcw, Sliders } from 'lucide-react';
 import { AnalysisResult, AnalysisSettings, Carrier } from '../data/types';
 
@@ -56,15 +57,26 @@ export const PowerSensitivityPanel: React.FC<PowerSensitivityPanelProps> = ({
 
   const worstHit = useMemo(() => {
     const activeHits = result.hits.filter(
-      (h) => h.overlapMHz > 0 && !h.isSelfTdd && !h.isExternalScenario
+      (h) => isConductedActiveHit(h)
     );
     return [...activeHits].sort((a, b) => b.desenseDb - a.desenseDb)[0] ?? null;
   }, [result.hits]);
 
-  const currentIm3Ref = settings.im3RefDbcBySystem.OUTDOOR_PASSIVE_ANTENNA;
-  const isPresetMatch = PIM_RATING_PRESETS.some(
-    (p) => Math.abs(p.value - currentIm3Ref) < 0.01
+  const worstChannelTotal = useMemo(() => {
+    if (!worstHit) return null;
+    return (result.victimAggregates ?? []).find((v) => v.victimId === worstHit.victimId) ?? null;
+  }, [worstHit, result.victimAggregates]);
+
+  // The rating applies to the system types used on this site only; other types keep their values
+  const siteSystemTypes = useMemo(
+    () => Array.from(new Set(activeCarriers.map((c) => c.systemType))),
+    [activeCarriers]
   );
+  const siteRatings = siteSystemTypes.map((t) => settings.im3RefDbcBySystem[t]);
+  const isMixed = siteRatings.some((v) => Math.abs(v - siteRatings[0]) > 0.01);
+  const currentIm3Ref = siteRatings[0] ?? settings.im3RefDbcBySystem.OUTDOOR_PASSIVE_ANTENNA;
+  const isPresetMatch =
+    !isMixed && PIM_RATING_PRESETS.some((p) => Math.abs(p.value - currentIm3Ref) < 0.01);
 
   return (
     <section className="bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
@@ -83,12 +95,13 @@ export const PowerSensitivityPanel: React.FC<PowerSensitivityPanelProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            System PIM Rating:
+            Site PIM Rating:
           </label>
           <select
-            value={isPresetMatch ? String(currentIm3Ref) : 'CUSTOM'}
+            value={isMixed ? 'MIXED' : isPresetMatch ? String(currentIm3Ref) : 'CUSTOM'}
+            title={`Applies to the system types on this site: ${siteSystemTypes.join(', ') || 'none'}. Other system types keep their Settings values.`}
             onChange={(e) => {
-              if (e.target.value === 'CUSTOM') return;
+              if (e.target.value === 'CUSTOM' || e.target.value === 'MIXED') return;
               onChangeIm3RefDbc(parseFloat(e.target.value));
             }}
             aria-label="System PIM Rating preset"
@@ -99,7 +112,10 @@ export const PowerSensitivityPanel: React.FC<PowerSensitivityPanelProps> = ({
                 {p.label}
               </option>
             ))}
-            {!isPresetMatch && (
+            {isMixed && (
+              <option value="MIXED">Mixed ({siteRatings.join(' / ')} dBc, set per type in Settings)</option>
+            )}
+            {!isMixed && !isPresetMatch && (
               <option value="CUSTOM">Custom ({currentIm3Ref} dBc @ 2x43 dBm)</option>
             )}
           </select>
@@ -243,11 +259,16 @@ export const PowerSensitivityPanel: React.FC<PowerSensitivityPanelProps> = ({
             {worstHit ? (
               <div className="space-y-0.5">
                 <div className="font-semibold">
-                  Dominant Hit: {worstHit.product.formula} (Ord {worstHit.product.order}) -&gt; {worstHit.victimName.split(' (')[0]}
+                  Dominant Product: {worstHit.product.formula} (Ord {worstHit.product.order}) -&gt; {worstHit.victimName.split(' (')[0]}
                 </div>
                 <div className="tabular-nums">
-                  In-band PIM: {worstHit.pimInVictimDbm.toFixed(1)} dBm · Desense: +{worstHit.desenseDb.toFixed(2)} dB · Overlap: {worstHit.pctOfVictim.toFixed(0)}%
+                  This product: {worstHit.pimInVictimDbm.toFixed(1)} dBm · Desense: +{worstHit.desenseDb.toFixed(2)} dB · Overlap: {worstHit.pctOfVictim.toFixed(0)}%
                 </div>
+                {worstChannelTotal && (
+                  <div className="tabular-nums">
+                    Channel total ({worstChannelTotal.hitCount} products): {worstChannelTotal.totalInterferenceDbm.toFixed(1)} dBm · Desense: +{worstChannelTotal.aggregateDesenseDb.toFixed(2)} dB
+                  </div>
+                )}
               </div>
             ) : (
               <div>

@@ -179,6 +179,23 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             </div>
 
             <div>
+              <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                Harmonic drop per order above 2nd (dB)
+              </label>
+              <input
+                type="number"
+                step="1"
+                min="0"
+                value={settings.harmonicOrderDropDb}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (Number.isFinite(v)) update({ harmonicOrderDropDb: v });
+                }}
+                className="w-full font-mono tabular-nums bg-transparent border border-slate-200 dark:border-slate-700 rounded px-2.5 py-1.5 focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+
+            <div>
               <label className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
                 <span>Active Co-location Cap (dBm/100kHz)</span>
                 <RefChip

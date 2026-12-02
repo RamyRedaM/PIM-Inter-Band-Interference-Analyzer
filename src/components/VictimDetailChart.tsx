@@ -13,7 +13,7 @@ import {
 import { AnalysisResult, Carrier, CustomReference, Hit, PrbImpact } from '../data/types';
 import { exportSvgElement } from '../utils/exportUtils';
 import { RefChip } from './RefChip';
-import { getPrachPrbRange } from '../engine/pimEngine';
+import { getPrachPrbRange, isConductedActiveHit } from '../engine/pimEngine';
 
 interface VictimDetailChartProps {
   result: AnalysisResult;
@@ -65,7 +65,7 @@ export const VictimDetailChart: React.FC<VictimDetailChartProps> = ({
   const victimHits: Hit[] = useMemo(() => {
     if (!victim) return [];
     return result.hits.filter(
-      (h) => h.victimId === victim.id && h.overlapMHz > 0 && !h.isSelfTdd && !h.isExternalScenario
+      (h) => h.victimId === victim.id && isConductedActiveHit(h)
     );
   }, [result.hits, victim]);
 
@@ -200,7 +200,7 @@ export const VictimDetailChart: React.FC<VictimDetailChartProps> = ({
       <div className="px-4 flex flex-wrap items-center gap-1.5">
         {result.victims.map((v) => {
           const vHits = result.hits.filter(
-            (h) => h.victimId === v.id && h.overlapMHz > 0 && !h.isSelfTdd && !h.isExternalScenario
+            (h) => h.victimId === v.id && isConductedActiveHit(h)
           ).length;
           const active = v.id === victim.id;
           return (
