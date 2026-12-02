@@ -1,8 +1,8 @@
 # PIM & Inter-Band Interference Analyzer
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.1.0-informational)
-![Tests](https://img.shields.io/badge/tests-32%20passing-brightgreen)
+![Version](https://img.shields.io/badge/version-1.2.0-informational)
+![Tests](https://img.shields.io/badge/tests-82%20passing-brightgreen)
 ![Runs offline](https://img.shields.io/badge/runs-offline%20single%20HTML-0aa)
 
 An engineering web workbench for RF planning and optimization engineers to calculate **Passive Intermodulation (PIM)** products, **harmonics (1st through Nth order)**, **PRB-level uplink interference**, and **receiver desensitization** across multi-carrier, multi-technology (GSM, 3G UMTS, 4G LTE, and 5G NR) mobile telecom sites.
@@ -13,6 +13,7 @@ An engineering web workbench for RF planning and optimization engineers to calcu
 ## Contents
 
 - [Quick Start: Download Standalone HTML](#quick-start-download-standalone-html-no-installation-required)
+- [What's New in v1.2](#whats-new-in-v12-input--output-audit)
 - [What's New in v1.1](#whats-new-in-v11-engineering-model-audit)
 - [Key Capabilities](#key-capabilities)
 - [User Guide: Screens, Buttons & Controls](#user-guide-screens-buttons--controls)
@@ -38,6 +39,22 @@ You can run the complete **PIM & Inter-Band Interference Analyzer** directly fro
 4. All RF calculations (3G UMTS, 4G LTE, 5G NR band catalog, harmonics, IM2-IM15, PRB heatmaps, Power Sensitivity simulator, Carrier Placement Optimizer, CSV/JSON/SVG/PNG/PDF exports, and browser `localStorage` site saving) work **100% offline** in the standalone HTML file.
 
 > **Note:** Only the optional server-side **"Explain results with AI"** button requires running the Node.js server with a `GEMINI_API_KEY`; every RF calculation, chart, optimizer, and export works natively inside the standalone HTML file.
+
+---
+
+## What's New in v1.2 (Input & Output Audit)
+
+v1.2 checks that every input reaches the results and that every screen shows the same numbers. Engine maths is unchanged; the fixes are in how the app feeds and displays it.
+
+1. **Optimizer reliability:** a sweep no longer cancels an analysis that is still running; sweep results are cleared as soon as the site, settings or power tuning change (so **Apply** can never use an outdated sweep); and the sweep uses the same power-tuned carriers as the dashboard.
+2. **One rule for "active" hits on every screen:** the KPI strip, victim analyzers, spectrum charts, matrix, PSD view, carrier status badges and PDF report now all exclude TDD-synchronised hits the same way the dashboard does.
+3. **DL-only carriers detected for real:** the carrier table always stores a UL centre, so the engine now treats a UL equal to DL minus the duplex spacing as derived. The B66 2180-2200 MHz DL-only warning now fires in the app, and a manually entered UL outside its band is kept but flagged.
+4. **Same totals everywhere:** the KPI strip ("Worst In-Band PIM (all products)"), each victim analyzer ("In-Band PIM (all)", "Noise Rise (all)"), the matrix cells and the carrier status badges use the power sum of all products in the channel, matching the dashboard totals table. The power simulator shows both the dominant product and the channel total.
+5. **Site PIM Rating:** the rating selector now changes only the system types used on this site and shows "Mixed" when they differ, instead of overwriting all seven system types.
+6. **New controls:** maximum 3-tone order (3 / 5 / 7 / 9), a **Self-spread** toggle for single-carrier spreading into its own UL, and **Harmonic drop per order** in Settings.
+7. **GSM channel marking:** enter a GSM carrier's ARFCN list (advanced drawer); hits report which ARFCNs inside the victim UL channel are affected (TS 45.005 mapping for GSM 850 / 900 / 1800 / 1900), with a warning for ARFCNs not valid in the band.
+8. **PSD view:** a noise-floor segment over each receive channel, and an axis that fits the data (products below -150 dBm/MHz were previously not drawn).
+9. **Tests:** 50 new tests (82 total), including an input sensitivity guard that fails if any carrier, victim, path or settings input stops affecting the results.
 
 ---
 
@@ -119,7 +136,8 @@ Controls marked **New in v1.1** were added by the engineering model audit.
 | **Ref** chip | Opens the formula and standard behind a value; links to the References tab. |
 | **Harmonics** | Single-carrier harmonics `k x f` up to Max Order. |
 | **Even orders** | Even-order intermodulation products (`IM2`, `IM4`, `IM6` ...). Harmonics stay on even when this is off. |
-| **3-tone (up to ord 5)** | Three-carrier difference products (`f1 + f2 - f3`, `2f1 + f2 - 2f3` ...). |
+| **3-tone up to ord [3 / 5 / 7 / 9]** | Three-carrier difference products (`f1 + f2 - f3`, `2f1 + f2 - 2f3` ...), up to the selected order (default 5, also capped by Max Order). The order selector is new in v1.2. |
+| **Self-spread** (New in v1.2) | Single wide carrier spreading into its own UL (intra-carrier odd orders, e.g. a 20 MHz B3 carrier into B3 UL). Untick to see cross-band PIM only. Default on. |
 | **3-tone sums** (New in v1.1) | Adds all-positive three-carrier sums (`f1 + f2 + f3`). Example: 806 + 1842.5 + 2140 = 4788.5 MHz, inside n79. Default on. |
 | **TDD synchronised** (New in v1.1) | Tick when the TDD networks on site are frame-synchronised. Products that include a TDD carrier exist only in its DL slots, when a synchronised TDD victim is not receiving, so those hits become `INFO` and leave the totals. Default off (conservative). |
 | **Check full UL/TDD band** | Also tests the whole 3GPP UL or TDD band, not only your configured channels (useful to protect other operators or unused spectrum). |
@@ -131,7 +149,7 @@ Controls marked **New in v1.1** were added by the engineering model audit.
 1. **Total Transmit Power:** sum of all enabled carriers in `dBm` and `W` (effective and nominal when power tuning is active).
 2. **Active PIM & Harmonics:** number of generated products, split `IM3 | IM5 | IM7+ | Harm`.
 3. **Victim RX Impact Status:** number of receive channels with at least one overlapping product, and the worst `% RX BW` overlap.
-4. **Worst In-Band PIM:** strongest single in-band product level and its noise rise.
+4. **Worst In-Band PIM (all products):** the receive channel with the highest total conducted interference (all products power-summed, v1.2), its total level, noise rise and product count.
 
 #### 1.5 Harmonics power level vs. frequency spectrum
 
@@ -162,7 +180,7 @@ One zoomed card per affected receive channel:
 - **Header badge `HIT xx% RX BW (x MHz)`:** share of the receive channel overlapped by products.
 - **Crosshair button:** opens the **Spectrum** tab on that victim's PRB heatmap.
 - **Plot:** RX passband, overlap slice, thermal noise floor, in-band PIM level and the main offending products.
-- **Footer:** RX centre, channel bandwidth, in-band PIM and noise rise for the strongest single product.
+- **Footer:** RX centre, channel bandwidth, **In-Band PIM (all)** and **Noise Rise (all)**: all conducted products in the channel power-summed (v1.2), matching the dashboard totals table.
 - **Quick Mitigation Tuning slider:** changes the main aggressor's Tx power (`-15` to `+6 dB`) so you can watch the in-band PIM fall below the noise floor.
 
 ---
@@ -177,12 +195,12 @@ One zoomed card per affected receive channel:
 
 | Button / Control | Function |
 |---|---|
-| **System PIM Rating** | Sets the IM3 reference level for site equipment: `-160 dBc` excellent feeder, `-153` high-grade, `-150` standard pass, `-140` marginal connector, `-125` corroded joint, `-110` severe rusty bolt. |
+| **Site PIM Rating** | Sets the IM3 reference level for the system types used on this site only (v1.2): `-160 dBc` excellent feeder, `-153` high-grade, `-150` standard pass, `-140` marginal connector, `-125` corroded joint, `-110` severe rusty bolt. Shows **Mixed** when the site's system types have different ratings; set those individually in Settings. |
 | **All Carriers Master Power Offset** (`-12` to `+6 dB`) | Shifts every enabled carrier together. |
 | **Per-carrier delta sliders** (`-15` to `+6 dB`) | Tunes one carrier at a time, with live effective `dBm` and `W`. |
 | **Reset 0 dB** | Returns all offsets to zero. |
 | **Apply to Site** | Writes the tuned powers into the carrier table. |
-| **Non-Linear Power Scaling Law** | Explains the dB-for-dB PIM slopes (for example `-3 dB` on carrier a lowers `2f_a - f_b` by `6 x s dB`) and shows the dominant hit. |
+| **Non-Linear Power Scaling Law** | Explains the dB-for-dB PIM slopes (for example `-3 dB` on carrier a lowers `2f_a - f_b` by `6 x s dB`) and shows the dominant product plus its channel total (v1.2). |
 
 #### 3.2 Radio hardware architecture & RF port allocation monitor
 
@@ -232,8 +250,10 @@ The port and path group you set here drive the **generation-point coupling model
 | **UL BWP Start (PRB)** (New in v1.1, NR only) | Start of the initial UL bandwidth part. NR `msg1-FrequencyStart` counts from here, so the PRACH flag lands on the right PRBs. |
 | **PUCCH Edge PRBs** | PRBs at each channel edge treated as PUCCH. Now editable for LTE as well as NR (v1.1). |
 | **TDD DL Ratio** (TDD only) | Share of time in DL, used in notes on TDD aggressors. |
+| **GSM ARFCN list** (New in v1.2, GSM only) | Comma-separated ARFCNs. Each maps to its 200 kHz UL channel (TS 45.005) for the carrier's band, and hits list which ARFCNs inside the victim UL channel are affected. Invalid ARFCNs are ignored with a warning. |
+| **UL / RX Status badge** | `HIT xx%` overlap and the channel's total desense from all products (v1.2). |
 
-If an FDD carrier's derived UL channel falls outside its band's UL range (for example a B66 carrier at 2180 to 2200 MHz, which is DL-only spectrum), v1.1 treats it as DL-only, creates no UL victim, and shows an amber warning on the results dashboard. Type a UL centre manually if your deployment differs.
+If an FDD carrier's UL channel equals DL minus the duplex spacing (the value the table fills in) and falls outside its band's UL range, for example a B66 carrier at 2180 to 2200 MHz (DL-only spectrum), the tool treats it as DL-only, creates no UL victim, and shows an amber warning. If you type a different UL centre that is outside the band, it is still analysed but flagged.
 
 ---
 
@@ -284,7 +304,8 @@ Opens when you click a top risk, a table row or a matrix cell.
 | **Desense: channel / inside overlap** (New in v1.1) | Desense averaged over the whole receive channel, and desense inside only the overlapped part. A 5 MHz product in a 100 MHz channel can be harmless on average but heavy on the PRBs it covers. |
 | **P_gen / P_in / Noise Floor** | Product power where it forms, power reaching the victim, and the victim's thermal noise floor. |
 | **3GPP co-location limit** (New in v1.1 behaviour) | Only when the product forms inside one active unit: the most a 3GPP-compliant unit may put into this receiver (limit at the connector minus the actual isolation), and the desense it would cause. |
-| **Notes** | TDD notes, even-order notes, generation-point note, and a warning when isolation is below the 30 dB the 3GPP co-location limit assumes. |
+| **GSM ARFCNs hit** (New in v1.2) | For GSM victims with an ARFCN list: the affected ARFCNs. |
+| **Notes** | TDD notes, even-order notes, generation-point note, GSM channel note, and a warning when isolation is below the 30 dB the 3GPP co-location limit assumes. |
 
 ---
 
@@ -295,7 +316,7 @@ Opens when you click a top risk, a table row or a matrix cell.
 | Button / Control | Function |
 |---|---|
 | **Hits & Products / PRB Impact per Victim** | Per-product hit table, or one row per victim with merged PRB ranges, worst PRB and PUCCH / PRACH flags. |
-| **Export Hits CSV / Copy CSV** | Download or copy the filtered hits. v1.1 adds columns: in-overlap desense, generation path group, structural risks and 3GPP limit P_in. |
+| **Export Hits CSV / Copy CSV** | Download or copy the filtered hits. v1.1 adds columns: in-overlap desense, generation path group, structural risks and 3GPP limit P_in; v1.2 adds GSM ARFCNs hit. |
 | **Export Per-PRB CSV** | Per-PRB bounds, interference (`dBm/PRB`), noise floor, IoT and contributing products for every LTE / NR victim. |
 | **Search / Severity / Order / Type / Victim filters** | Narrow the table. |
 | **Hide near-misses / Hide external PIM** | Hide near misses, or hide the near-field scenario rows to see only conducted paths. |
@@ -318,7 +339,7 @@ Opens when you click a top risk, a table row or a matrix cell.
 | **Hitting IM bars** | Each product over the PRBs it covers. |
 | **Estimated UL interference per PRB** | Interference per PRB against the dotted thermal noise floor, for comparison with OSS per-PRB interference counters. In v1.1 the axis fits the data, so the chart stays readable even when interference is far below thermal, and clean PRBs show no bar. |
 | **SVG / PNG** | Export the PRB view. |
-| **Show optional PSD view** | Aggressor PSD, product PSD at the victim and receiver noise density in `dBm/MHz`. |
+| **Show optional PSD view** | Aggressor PSD and product PSD at the victim in `dBm/MHz`, with a dashed noise-floor segment over each receive channel (v1.2). The axis fits the data, so products far below thermal are still drawn. |
 
 ---
 
@@ -328,7 +349,7 @@ Opens when you click a top risk, a table row or a matrix cell.
 
 ![Interference matrix](docs/screenshots/10-interference-matrix.png)
 
-Rows are aggressor combinations, columns are victims. Each cell shows the worst severity, the number of hits and the worst desense. Click a cell to filter the Workbench results to that pair.
+Rows are aggressor combinations, columns are victims. Each cell shows the worst severity, the number of hits and the desense of all products in that cell power-summed (conducted and external scenario separately, the worse shown; v1.2). Click a cell to filter the Workbench results to that pair.
 
 #### 10.2 Carrier placement optimizer
 
@@ -338,7 +359,7 @@ Rows are aggressor combinations, columns are victims. Each cell shows the worst 
 |---|---|
 | **Carrier selector** | The carrier to move. |
 | **Step** | Sweep step (`0.1` to `2.0 MHz`). In v1.1 the step and every tested centre snap to the channel raster: 200 kHz GSM / UMTS, 100 kHz LTE and NR below 3 GHz, 15 kHz NR 3 to 24.25 GHz, 60 kHz FR2. |
-| **Run Frequency Sweep** | Re-runs the analysis at each centre across the band. A manually entered UL centre keeps its DL-UL offset during the sweep (v1.1). |
+| **Run Frequency Sweep** | Re-runs the analysis at each centre across the band, using the same power-tuned carriers as the dashboard (v1.2). A manually entered UL centre keeps its DL-UL offset during the sweep (v1.1). Any change to the site, settings or power tuning clears the sweep, so results always match the current site. |
 | **Chart** | Worst desense (all products, left axis) and CRITICAL + HIGH hit count (right axis) against centre frequency. |
 | **Clean Frequency Windows** | Ranges with zero CRITICAL / HIGH hits, the best centre in each, and **Apply** to move the carrier there. |
 
@@ -350,7 +371,7 @@ Rows are aggressor combinations, columns are victims. Each cell shows the worst 
 
 | Group | Fields |
 |---|---|
-| **PIM power model** | IM3 reference (dBc at 2 x 43 dBm) per system type, External / rusty bolt PIM reference, odd-order step drop, even-order offset, power slope factor `s`, 2nd harmonic reference. |
+| **PIM power model** | IM3 reference (dBc at 2 x 43 dBm) per system type, External / rusty bolt PIM reference, odd-order step drop, even-order offset, power slope factor `s`, 2nd harmonic reference, and **Harmonic drop per order above 2nd** (New in v1.2, default 10 dB). |
 | **3GPP co-location** | Active co-location limit (`dBm/100 kHz`) and, new in v1.1, **Coupling assumed by co-location limit** (default 30 dB; used for the low-isolation warning). |
 | **Custom victim defaults** (New in v1.1) | Default NF (5 dB) and isolation (40 dB) for optional and custom victim bands without their own values. |
 | **Coupling path isolation** | Shared path, same antenna different port, same sector separate antenna, vertical separation, different sector, other operator. |
@@ -448,12 +469,13 @@ The app runs at `http://localhost:3000`.
 ### Optional AI Engineering Explanation
 If `GEMINI_API_KEY` is configured in `.env` (server-side only), an optional **"Explain results with AI"** button appears on the Top Interference Risks panel to summarize the top 20 hits in plain engineering language. Set `GEMINI_MODEL` in `.env` to choose the Gemini model (see `.env.example`). The application works 100% client-side and fully without an API key.
 
-### Run Engine Validation Tests (32 tests)
+### Run Engine Validation Tests (82 tests)
 ```bash
 npm test
 ```
 Runs two Vitest suites:
 - `src/engine/__tests__/pimEngine.test.ts` (15 tests, T1 - T14 + ARFCN): harmonic / IM2 / IM3 frequency accuracy, reverse-duplex UL, IEC 62037 power scaling, thermal noise floor, desense, exact LTE / NR PRB mapping and EARFCN / NR-ARFCN conversions.
+- `src/engine/__tests__/inputOutputAudit.test.ts` (50 tests): shared hit filters, stored-UL DL-only detection, GSM ARFCN mapping and channel hits, PRACH / PUCCH / BWP flags, and an input sensitivity guard checking that 47 carrier, victim, path and settings inputs each change the result (43 in the generic guard plus PRACH offset, BWP start, PRACH width and PUCCH edge on a partial-hit site).
 - `src/engine/__tests__/auditFixes.test.ts` (17 tests): v1.1 generation-point coupling, power-only severity and badges, per-victim power sum, 3GPP co-location limit, TDD synchronisation, in-overlap desense, 3-tone sums, NR PRACH / BWP, custom victim NF / isolation, optimizer raster snapping, DL-only carrier warning and editable LTE PUCCH edge.
 
 ### Production Build, Standalone HTML & Type Check
@@ -491,7 +513,8 @@ npm run build:html
 │   │   ├── pimWorker.ts                 # Web Worker wrapper for non-blocking site analysis
 │   │   └── __tests__/
 │   │       ├── pimEngine.test.ts        # Validation suite (T1 - T14 + ARFCN)
-│   │       └── auditFixes.test.ts       # v1.1 engineering model audit tests
+│   │       ├── auditFixes.test.ts       # v1.1 engineering model audit tests
+│   │       └── inputOutputAudit.test.ts # v1.2 input sensitivity & consistency tests
 │   ├── components/
 │   │   ├── KpiSummaryStrip.tsx          # 4-card executive RF KPI strip (dBm/W, products, hits, desense)
 │   │   ├── HarmonicsPowerChart.tsx      # Power (dBm) vs Spectrum (MHz) Carriers (BW) vs Harmonics & IM analyzer

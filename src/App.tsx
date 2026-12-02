@@ -24,7 +24,7 @@ import {
   SiteConfig,
 } from './data/types';
 import { buildOptionalVictims, SITE_PRESETS } from './data/presets';
-import { analyzeSite, DEFAULT_SETTINGS, sweepCarrierFrequency } from './engine/pimEngine';
+import { analyzeSite, DEFAULT_SETTINGS, sweepCarrierFrequency, isConductedActiveHit } from './engine/pimEngine';
 import { exportSiteJson } from './utils/exportUtils';
 import { KpiSummaryStrip } from './components/KpiSummaryStrip';
 import { PortAllocationPanel } from './components/PortAllocationPanel';
@@ -163,14 +163,17 @@ export default function App() {
   const victimImpactByCarrierId = useMemo(() => {
     const map: Record<string, { overlapPct: number; desenseDb: number }> = {};
     for (const h of result.hits) {
-      if (h.overlapMHz <= 0 || h.isSelfTdd || h.isExternalScenario) continue;
+      if (!isConductedActiveHit(h)) continue;
       const v = result.victims.find((vic) => vic.id === h.victimId);
       const cid = v?.carrierId;
       if (!cid) continue;
       const prev = map[cid];
-      if (!prev || h.desenseDb > prev.desenseDb) {
-        map[cid] = { overlapPct: h.pctOfVictim, desenseDb: h.desenseDb };
-      }
+      map[cid] = { overlapPct: Math.max(prev?.overlapPct ?? 0, h.pctOfVictim), desenseDb: 0 };
+    }
+    // Desense badge = all conducted products in the channel, power-summed
+    for (const agg of result.victimAggregates ?? []) {
+      const cid = result.victims.find((vic) => vic.id === agg.victimId)?.carrierId;
+      if (cid && map[cid]) map[cid].desenseDb = agg.aggregateDesenseDb;
     }
     return map;
   }, [result]);
@@ -185,7 +188,8 @@ export default function App() {
   const [importError, setImportError] = useState<string | null>(null);
 
   const workerRef = useRef<Worker | null>(null);
-  const reqIdRef = useRef(0);
+  const reqIdRef = useRef(0); // analysis requests only
+  const optReqIdRef = useRef(0); // optimizer requests only (separate so a sweep never cancels an analysis)
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Sync dark mode class on <html>
@@ -236,18 +240,23 @@ export default function App() {
       };
       worker.onmessage = (e: MessageEvent) => {
         const msg = e.data;
-        if (msg.type === 'PROGRESS' && msg.requestId === reqIdRef.current) {
+        if (msg.type === 'PROGRESS' && msg.kind !== 'OPTIMIZE' && msg.requestId === reqIdRef.current) {
           setComputeProgress(msg.progress);
         } else if (msg.type === 'ANALYZE_RESULT' && msg.requestId === reqIdRef.current) {
           setResult(msg.result);
           setIsComputing(false);
           setComputeProgress(100);
         } else if (msg.type === 'OPTIMIZE_RESULT') {
+          // Ignore sweeps started before the site last changed
+          if (msg.requestId !== optReqIdRef.current) return;
           setOptimizerResult(msg.result);
           setIsOptimizing(false);
         } else if (msg.type === 'ERROR') {
-          setIsComputing(false);
-          setIsOptimizing(false);
+          if (msg.kind === 'OPTIMIZE') {
+            if (msg.requestId === optReqIdRef.current) setIsOptimizing(false);
+          } else if (msg.requestId === reqIdRef.current) {
+            setIsComputing(false);
+          }
         }
       };
       workerRef.current = worker;
@@ -269,6 +278,10 @@ export default function App() {
     }
 
     const reqId = ++reqIdRef.current;
+    // Any site or power change makes an earlier sweep stale: drop its result and any sweep in flight
+    optReqIdRef.current++;
+    setOptimizerResult(null);
+    setIsOptimizing(false);
     if (workerRef.current) {
       setIsComputing(true);
       setComputeProgress(15);
@@ -421,10 +434,11 @@ export default function App() {
       setIsOptimizing(true);
       workerRef.current.postMessage({
         type: 'OPTIMIZE',
-        requestId: ++reqIdRef.current,
+        requestId: ++optReqIdRef.current,
         targetCarrierId: carrierId,
         stepMHz,
-        carriers: site.carriers,
+        // Same power-tuned carriers as the dashboard, so the sweep matches what is on screen
+        carriers: effectiveCarriers,
         customVictims: site.customVictims,
         customBands: site.customBands,
         pathRelations: site.pathRelations,
@@ -434,7 +448,7 @@ export default function App() {
       const opt = sweepCarrierFrequency(
         carrierId,
         stepMHz,
-        site.carriers,
+        effectiveCarriers,
         site.customVictims,
         site.customBands,
         site.pathRelations,
@@ -730,7 +744,34 @@ export default function App() {
                 onChange={(e) => updateSettings({ includeThreeTone: e.target.checked })}
                 className="accent-cyan-500"
               />
-              <span>3-tone (up to ord {site.settings.maxThreeToneOrder})</span>
+              <span>3-tone up to ord</span>
+            </label>
+            <select
+              value={site.settings.maxThreeToneOrder}
+              onChange={(e) => updateSettings({ maxThreeToneOrder: parseInt(e.target.value, 10) })}
+              disabled={!site.settings.includeThreeTone}
+              aria-label="Maximum 3-tone order"
+              title="Highest order for 3-carrier products (also capped by Max Order)"
+              className="bg-transparent border border-slate-200 dark:border-slate-700 rounded px-1 py-0.5 text-[11px] font-mono disabled:opacity-40"
+            >
+              {[3, 5, 7, 9].map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+
+            <label
+              className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 cursor-pointer"
+              title="Single wide carrier spreading into its own UL (intra-carrier odd orders). Untick to see cross-band PIM only."
+            >
+              <input
+                type="checkbox"
+                checked={site.settings.includeIntraCarrier}
+                onChange={(e) => updateSettings({ includeIntraCarrier: e.target.checked })}
+                className="accent-cyan-500"
+              />
+              <span>Self-spread</span>
             </label>
 
             <label
@@ -872,20 +913,13 @@ export default function App() {
                 setMasterPowerDeltaDb(0);
                 setCarrierPowerDeltasDb({});
               }}
-              onChangeIm3RefDbc={(im3RefDbc) =>
-                updateSettings({
-                  im3RefDbcBySystem: {
-                    ...site.settings.im3RefDbcBySystem,
-                    INDOOR_PASSIVE_DAS: im3RefDbc,
-                    INDOOR_ACTIVE_DAS: im3RefDbc,
-                    OUTDOOR_PASSIVE_ANTENNA: im3RefDbc,
-                    OUTDOOR_MMIMO_AAU: im3RefDbc,
-                    SMALL_CELL: im3RefDbc,
-                    SHARED_TOWER_OTHER_OPERATOR: im3RefDbc,
-                    CUSTOM: im3RefDbc,
-                  },
-                })
-              }
+              onChangeIm3RefDbc={(im3RefDbc) => {
+                // Only the system types used on this site; others keep their own calibration
+                const types = new Set(site.carriers.filter((c) => c.enabled).map((c) => c.systemType));
+                const next = { ...site.settings.im3RefDbcBySystem };
+                for (const t of types) next[t] = im3RefDbc;
+                updateSettings({ im3RefDbcBySystem: next });
+              }}
             />
 
             <PortAllocationPanel

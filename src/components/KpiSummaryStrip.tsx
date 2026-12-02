@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { isConductedActiveHit } from '../engine/pimEngine';
 import { Activity, AlertTriangle, CheckCircle2, Radio, Zap } from 'lucide-react';
 import { AnalysisResult, Carrier } from '../data/types';
 
@@ -57,10 +58,15 @@ export const KpiSummaryStrip: React.FC<KpiSummaryStripProps> = ({
     }
 
     const activeHits = result.hits.filter(
-      (h) => h.overlapMHz > 0 && !h.isSelfTdd && !h.isExternalScenario
+      (h) => isConductedActiveHit(h)
     );
     const uniqueVictimIds = new Set(activeHits.map((h) => h.victimId));
     const worstHit = [...activeHits].sort((a, b) => b.desenseDb - a.desenseDb)[0] ?? null;
+    // Worst receive channel with all conducted products power-summed (matches the dashboard totals)
+    const worstChannel =
+      [...(result.victimAggregates ?? [])]
+        .filter((v) => Number.isFinite(v.totalInterferenceDbm))
+        .sort((a, b) => b.aggregateDesenseDb - a.aggregateDesenseDb)[0] ?? null;
 
     return {
       activeCount: activeEff.length,
@@ -75,6 +81,7 @@ export const KpiSummaryStrip: React.FC<KpiSummaryStripProps> = ({
       harmCount,
       jammedVictimCount: uniqueVictimIds.size,
       worstHit,
+      worstChannel,
     };
   }, [nominalCarriers, effectiveCarriers, result]);
 
@@ -154,17 +161,17 @@ export const KpiSummaryStrip: React.FC<KpiSummaryStripProps> = ({
       {/* 4. Worst In-Band PIM & Desensitization */}
       <div className="bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-3 flex flex-col justify-between gap-1">
         <div className="flex items-center justify-between text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400">
-          <span>Worst In-Band PIM</span>
+          <span title="Worst receive channel, all conducted products power-summed">Worst In-Band PIM (all products)</span>
           <Radio className="w-3.5 h-3.5 text-amber-500" />
         </div>
         <div className="text-xl font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">
-          {stats.worstHit && Number.isFinite(stats.worstHit.pimInVictimDbm)
-            ? `${stats.worstHit.pimInVictimDbm.toFixed(1)} dBm`
+          {stats.worstChannel
+            ? `${stats.worstChannel.totalInterferenceDbm.toFixed(1)} dBm`
             : '-- dBm'}
         </div>
         <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
-          {stats.worstHit
-            ? `RX Desense: +${stats.worstHit.desenseDb.toFixed(2)} dB Noise Rise`
+          {stats.worstChannel
+            ? `${stats.worstChannel.victimName.split(' (')[0]}: +${stats.worstChannel.aggregateDesenseDb.toFixed(2)} dB noise rise (${stats.worstChannel.hitCount} products)`
             : 'Uplink receiver sensitivity intact'}
         </div>
       </div>

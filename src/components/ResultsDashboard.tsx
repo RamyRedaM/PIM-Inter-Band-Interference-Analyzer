@@ -18,7 +18,7 @@ import {
   Hit,
   Severity,
 } from '../data/types';
-import { formatCouplingLabel } from '../engine/pimEngine';
+import { formatCouplingLabel, isActiveHit } from '../engine/pimEngine';
 import { StructuralRisk } from '../data/types';
 
 const STRUCTURAL_LABEL: Record<StructuralRisk, { text: string; title: string }> = {
@@ -131,7 +131,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     setAiError(null);
     try {
       const topHits = result.hits
-        .filter((h) => h.overlapMHz > 0 && !h.isSelfTdd)
+        .filter((h) => isActiveHit(h))
         .slice(0, 20)
         .map((h) => ({
           id: h.id,
@@ -531,6 +531,9 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                   Desense: channel {selectedHit.desenseDb.toFixed(2)} dB | inside overlap{' '}
                   {selectedHit.peakDesenseDb.toFixed(2)} dB
                 </div>
+                {selectedHit.gsmChannelsHit && selectedHit.gsmChannelsHit.length > 0 && (
+                  <div>GSM ARFCNs hit: {selectedHit.gsmChannelsHit.join(', ')}</div>
+                )}
                 <div>
                   P_gen: {selectedHit.pimAtGenDbm.toFixed(2)} dBm | P_in:{' '}
                   {Number.isFinite(selectedHit.pimInVictimDbm)

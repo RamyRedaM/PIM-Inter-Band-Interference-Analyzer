@@ -1,7 +1,7 @@
 import React from 'react';
 import { BUILT_IN_REFERENCES } from '../data/references';
 import { AnalysisResult, SiteConfig } from '../data/types';
-import { formatCouplingLabel } from '../engine/pimEngine';
+import { formatCouplingLabel, isActiveHit } from '../engine/pimEngine';
 
 interface PrintReportViewProps {
   site: SiteConfig;
@@ -15,7 +15,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({ site, result }
   ];
 
   const primaryHits = result.hits
-    .filter((h) => h.overlapMHz > 0 && !h.isSelfTdd)
+    .filter((h) => isActiveHit(h))
     .slice(0, 60);
 
   return (

@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { computeDesenseDb, isConductedActiveHit } from '../engine/pimEngine';
 import { CheckCircle2, Crosshair, Microscope } from 'lucide-react';
 import { AnalysisResult, Carrier, Hit } from '../data/types';
 
@@ -43,7 +44,7 @@ export const DedicatedVictimGrid: React.FC<DedicatedVictimGridProps> = ({
   const groupedVictims = useMemo(() => {
     const map = new Map<string, Hit[]>();
     for (const h of result.hits) {
-      if (h.overlapMHz <= 0 || h.isSelfTdd || h.isExternalScenario) continue;
+      if (!isConductedActiveHit(h)) continue;
       const arr = map.get(h.victimId) ?? [];
       arr.push(h);
       map.set(h.victimId, arr);
@@ -54,14 +55,25 @@ export const DedicatedVictimGrid: React.FC<DedicatedVictimGridProps> = ({
         const sorted = [...hits].sort((a, b) => b.desenseDb - a.desenseDb);
         const primary = sorted[0];
         const victim = result.victims.find((v) => v.id === victimId);
+        // Power sum of all conducted products in this channel (same as the dashboard totals table)
+        const sumMw = hits.reduce(
+          (acc, h) => acc + (Number.isFinite(h.pimInVictimDbm) ? Math.pow(10, h.pimInVictimDbm / 10) : 0),
+          0
+        );
+        const totalDbm = sumMw > 0 ? 10 * Math.log10(sumMw) : -Infinity;
+        const totalDesenseDb = Number.isFinite(totalDbm)
+          ? computeDesenseDb(totalDbm, primary.noiseFloorDbm)
+          : 0;
         return {
           victimId,
           victim,
           primary,
           hits: sorted,
+          totalDbm,
+          totalDesenseDb,
         };
       })
-      .sort((a, b) => b.primary.desenseDb - a.primary.desenseDb);
+      .sort((a, b) => b.totalDesenseDb - a.totalDesenseDb);
   }, [result]);
 
   return (
@@ -100,7 +112,8 @@ export const DedicatedVictimGrid: React.FC<DedicatedVictimGridProps> = ({
         </div>
       ) : (
         <div className="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {groupedVictims.map(({ victimId, victim, primary, hits }) => {
+          {groupedVictims.map((group) => {
+            const { victimId, victim, primary, hits } = group;
             const rxLow = primary.victimLow;
             const rxHigh = primary.victimHigh;
             const rxBw = Math.max(0.2, rxHigh - rxLow);
@@ -367,15 +380,19 @@ export const DedicatedVictimGrid: React.FC<DedicatedVictimGridProps> = ({
                       </div>
                     </div>
                     <div>
-                      <div className="text-[9.5px] uppercase text-slate-400">In-Band PIM</div>
+                      <div className="text-[9.5px] uppercase text-slate-400" title="All conducted products in this channel, power-summed">
+                        In-Band PIM (all)
+                      </div>
                       <div className="font-semibold tabular-nums text-rose-600 dark:text-rose-400">
-                        {primary.pimInVictimDbm.toFixed(1)} dBm
+                        {Number.isFinite(group.totalDbm) ? group.totalDbm.toFixed(1) : '--'} dBm
                       </div>
                     </div>
                     <div>
-                      <div className="text-[9.5px] uppercase text-slate-400">Noise Rise</div>
+                      <div className="text-[9.5px] uppercase text-slate-400" title="Noise rise from all conducted products in this channel">
+                        Noise Rise (all)
+                      </div>
                       <div className="font-semibold tabular-nums text-amber-600 dark:text-amber-400">
-                        +{primary.desenseDb.toFixed(2)} dB
+                        +{group.totalDesenseDb.toFixed(2)} dB
                       </div>
                     </div>
                   </div>

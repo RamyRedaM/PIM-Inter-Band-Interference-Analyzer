@@ -1058,6 +1058,31 @@ export const CarrierTable: React.FC<CarrierTableProps> = ({
                               />
                             </div>
 
+                            {c.tech === 'GSM' && (
+                              <div className="col-span-2">
+                                <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                                  GSM ARFCN list (comma separated)
+                                </label>
+                                <input
+                                  type="text"
+                                  key={`gsm-${c.id}-${(c.gsmChannels ?? []).join(',')}`}
+                                  defaultValue={(c.gsmChannels ?? []).join(', ')}
+                                  placeholder="e.g. 975, 1000, 10, 60"
+                                  title="UL channels are derived per TS 45.005 for the carrier's band. Hits list which ARFCNs are affected."
+                                  onBlur={(e) => {
+                                    const list = e.target.value
+                                      .split(/[\s,;]+/)
+                                      .map((t) => parseInt(t, 10))
+                                      .filter((n) => Number.isInteger(n) && n >= 0);
+                                    updateCarrier(c.id, {
+                                      gsmChannels: list.length ? Array.from(new Set(list)) : undefined,
+                                    });
+                                  }}
+                                  className="w-full font-mono tabular-nums bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-700 rounded px-2 py-1"
+                                />
+                              </div>
+                            )}
+
                             {c.tech === 'NR' && (
                               <div>
                                 <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">

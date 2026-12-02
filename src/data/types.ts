@@ -80,7 +80,7 @@ export interface Carrier {
   prachPrbCount?: number;        // PRACH width in PUSCH PRBs (LTE 6; NR default 12, depends on format / SCS)
   bwpStartPrb?: number;          // NR only: initial UL BWP start (CRB index on the carrier grid); msg1-FrequencyStart is relative to it
   pucchEdgePrbs?: number;        // NR configurable edge PRBs (default 4)
-  gsmChannels?: number[];        // optional GSM ARFCN channel list
+  gsmChannels?: number[];        // optional GSM ARFCN list (TS 45.005); hits report which 200 kHz UL channels are affected
 }
 
 export interface CustomVictim {
@@ -147,7 +147,8 @@ export interface Hit {
   desenseCompliantDb?: number;
   generationGroup?: string;        // path group where the product is assumed to form (worst case)
   structuralRisks: StructuralRisk[]; // badges independent of power (shared path low order, low-order harmonic)
-  isTddSyncSuppressed?: boolean;   // TDD aggressor into synchronised TDD victim: not active in victim UL slots
+  isTddSyncSuppressed?: boolean;
+  gsmChannelsHit?: number[];       // GSM victims with an ARFCN list: ARFCNs whose 200 kHz UL channel overlaps the product   // TDD aggressor into synchronised TDD victim: not active in victim UL slots
   prb?: HitPrbSummary;
   severity: Severity;
   isExternalScenario?: boolean;

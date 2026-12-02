@@ -7,7 +7,7 @@ import {
   CustomReference,
   Hit,
 } from '../data/types';
-import { computeProductPowerDbm } from '../engine/pimEngine';
+import { computeProductPowerDbm, isConductedActiveHit } from '../engine/pimEngine';
 import { exportSvgElement } from '../utils/exportUtils';
 import { RefChip } from './RefChip';
 
@@ -118,7 +118,7 @@ export const HarmonicsPowerChart: React.FC<HarmonicsPowerChartProps> = ({
   const hitsByProductId = useMemo(() => {
     const map = new Map<string, Hit[]>();
     for (const h of result.hits) {
-      if (h.overlapMHz <= 0 || h.isSelfTdd || h.isExternalScenario) continue;
+      if (!isConductedActiveHit(h)) continue;
       const arr = map.get(h.product.id) ?? [];
       arr.push(h);
       map.set(h.product.id, arr);
@@ -278,7 +278,7 @@ export const HarmonicsPowerChart: React.FC<HarmonicsPowerChartProps> = ({
   const jammedVictimIds = useMemo(() => {
     const set = new Set<string>();
     for (const h of result.hits) {
-      if (h.overlapMHz > 0 && !h.isSelfTdd && !h.isExternalScenario) {
+      if (isConductedActiveHit(h)) {
         set.add(h.victimId);
       }
     }
@@ -287,7 +287,7 @@ export const HarmonicsPowerChart: React.FC<HarmonicsPowerChartProps> = ({
 
   const worstDirectHit = useMemo(() => {
     const active = result.hits.filter(
-      (h) => h.overlapMHz > 0 && !h.isSelfTdd && !h.isExternalScenario
+      (h) => isConductedActiveHit(h)
     );
     return [...active].sort((a, b) => b.desenseDb - a.desenseDb)[0] ?? null;
   }, [result.hits]);
